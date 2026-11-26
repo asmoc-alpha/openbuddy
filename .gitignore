@@ -1,0 +1,16 @@
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+coverage/
+.turbo/
+*.tsbuildinfo
+.vitest/
+.DS_Store
+.idea/
+.env
+.env.*
+!.env.example
+.openbuddy/
+next-env.d.ts

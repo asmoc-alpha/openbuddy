@@ -1,0 +1,109 @@
+{
+  "$schema": "https://schemas.aiworkbench.dev/workspace-1.json",
+  "id": "video",
+  "version": "1.0.0",
+  "revision": 3,
+  "title": "我的视频工作台",
+  "description": "对应此前原型里的视频工作台:素材库 / 预览+时间轴 / Agent 面板,右键菜单里的 AI 项带出处。",
+  "baseTemplate": "video-studio@1",
+  "editedBy": "ai",
+  "updatedAt": "2026-11-16T14:30:00Z",
+  "settings": { "locale": "zh-CN", "density": "comfortable" },
+  "grants": [
+    "fs.read:media/**",
+    "fs.write:exports/**",
+    "ffmpeg.run",
+    "agent.invoke",
+    "http.fetch"
+  ],
+  "knowledge": [
+    { "id": "product-glossary", "name": "产品术语表", "source": { "type": "upload" } }
+  ],
+  "views": {
+    "root": {
+      "type": "split",
+      "direction": "row",
+      "sizes": [16, 56, 28],
+      "children": [
+        { "type": "panel", "id": "assets", "title": "素材库", "widget": { "widget": "file-list", "props": { "source": "media/", "filter": ["video/*"], "defaultSort": "recent", "card": "thumbnail" } } },
+        {
+          "type": "split",
+          "direction": "column",
+          "sizes": [64, 36],
+          "children": [
+            { "type": "panel", "id": "preview", "title": "预览", "widget": { "widget": "video-preview", "props": { "deck": "timeline" } } },
+            { "type": "panel", "id": "timeline", "title": "时间轴", "widget": { "widget": "timeline", "props": { "trackSource": "agent:clip-agent" } } }
+          ]
+        },
+        { "type": "panel", "id": "agents", "title": "Agent 名单", "widget": { "widget": "agent-roster", "props": { "showCost": true } } }
+      ]
+    }
+  },
+  "actions": [
+    {
+      "id": "assign-subtitle",
+      "label": "交给字幕 Agent",
+      "icon": "captions",
+      "menus": ["context:file/video/*"],
+      "run": { "type": "invoke-agent", "agent": "subtitle-agent", "task": "为 {{entity.path}} 生成中英双语字幕,术语以产品术语表为准" }
+    },
+    {
+      "id": "douyin-splits",
+      "label": "生成抖音拆条",
+      "icon": "scissors",
+      "menus": ["context:file/video/*"],
+      "confirm": true,
+      "run": { "type": "invoke-agent", "agent": "clip-agent", "task": "从 {{entity.path}} 生成 3 条不超过 60 秒的竖版拆条,输出到 exports/" },
+      "provenance": { "by": "ai", "at": "2026-11-12T10:00:00Z", "intent": "每次都要手动竖版裁切,加一个一键拆条" }
+    },
+    {
+      "id": "template-rough-cut",
+      "label": "按模板粗剪",
+      "icon": "clapperboard",
+      "menus": ["context:file/video/*"],
+      "run": { "type": "invoke-agent", "agent": "clip-agent", "task": "按『产品演示』模板对 {{entity.path}} 粗剪" },
+      "provenance": { "by": "ai", "at": "2026-11-08T09:00:00Z", "intent": "访谈视频都按老套路剪,帮我固化成模板" }
+    },
+    {
+      "id": "ai-customize-menu",
+      "label": "让 AI 定制这个菜单…",
+      "menus": ["context:*"],
+      "run": { "type": "call-capability", "capability": "workspace.edit", "params": { "target": "contextMenu", "mode": "ai-dialog" } },
+      "provenance": { "by": "system", "at": "2026-01-01T00:00:00Z" }
+    }
+  ],
+  "agents": [
+    {
+      "id": "clip-agent",
+      "name": "剪辑 Agent",
+      "model": { "primary": "gpt-4o", "fallback": "glm-4.7" },
+      "systemPrompt": "你是剪辑师。粗剪优先保口播完整,演示段落后置。",
+      "tools": ["ffmpeg.run", "fs.read"],
+      "limits": { "approval": "auto", "maxCostPerTask": 2.0 }
+    },
+    {
+      "id": "subtitle-agent",
+      "name": "字幕 Agent",
+      "model": "glm-4.7",
+      "systemPrompt": "你负责转写与双语字幕,术语表优先于听写。",
+      "tools": ["fs.read", "fs.write"],
+      "knowledge": ["product-glossary"],
+      "limits": { "approval": "auto", "maxCostPerTask": 0.5 },
+      "provenance": { "by": "ai", "at": "2026-11-16T14:28:00Z", "intent": "把素材库放左边,再加一个字幕 Agent" }
+    }
+  ],
+  "dispatch": [
+    { "id": "route-transcribe", "match": { "taskType": "transcribe", "entity": "video/*" }, "assign": { "agents": ["subtitle-agent"], "mode": "single" } },
+    { "id": "route-rough-cut", "match": { "taskType": "rough-cut", "entity": "video/*" }, "assign": { "agents": ["clip-agent"], "mode": "single" } },
+    { "id": "route-unmatched", "match": { "taskType": "*" }, "assign": { "agents": [], "mode": "single" } }
+  ],
+  "workflows": [
+    {
+      "id": "auto-rough-cut",
+      "name": "新素材自动粗剪",
+      "trigger": { "type": "event", "event": "fs.created", "filter": { "path": "media/**" } },
+      "steps": ["template-rough-cut"],
+      "provenance": { "by": "ai", "at": "2026-11-09T20:00:00Z", "intent": "拍完的素材进来就先粗剪一版" }
+    }
+  ]
+}

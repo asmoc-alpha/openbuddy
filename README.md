@@ -1,0 +1,233 @@
+# OpenBuddy
+
+> 一个完全 AI 驱动的可塑工作台平台:**不变的内核,每人一份、随时可被 AI 改造的工作台**。
+> 用户的日常是轻办公,它就长成 PPT 与文档整理的样子;是写代码,它就长成 IDE 的样子——这不是两套产品,是同一份 schema 下的两份数据。
+
+## 六条核心原则
+
+1. **AI 是编辑者,不是渲染器** —— 界面在运行时确定性地渲染,零 LLM 调用;AI 只在用户主动要求的时刻介入编辑。
+2. **工作台是数据,不是代码** —— 布局、右键菜单、Agent、分派规则全部是一份 `workspace.json`,人和 AI 都是它的编辑者。
+3. **受约束的生成** —— AI 只能在 widget 注册表、布局语法、能力白名单之内拼装;拼乐高,不画像素。
+4. **能力即权限** —— AI 生成的每个动作只能绑定被授予(grants)的内核能力;Agent 遵循最小权限。
+5. **变化永远可回滚** —— revision 递增、模板可重置、每个 AI 生成的元素带 provenance(含用户当时的原话)。
+6. **平台零领域假设** —— 领域性来自三个数据选择:widget 组合、grants 授权、agents 定义。轻办公、coding、视频都只是示例。
+
+## 仓库结构
+
+```
+openbuddy/
+├── README.md                  # 本文件
+├── docs/
+│   ├── 01-vision.md           # 愿景与产品定位
+│   ├── 02-architecture.md     # 总体架构与 AI 编辑回路
+│   ├── 03-interaction.md      # 交互范式探索与结论
+│   ├── 04-workspace-schema.md # Workspace Schema 设计说明
+│   ├── 05-widget-registry.md  # Widget 注册表规范(v0 草案)
+│   ├── 06-roadmap.md          # 路线图与风险
+│   ├── 07-personalization.md  # 工作台个性化配置(proposal/实例/revision)
+│   ├── 08-three-modules.md    # Harness / Plugin / Connector 三模块架构
+│   ├── 09-plugin-protocol.md  # Plugin 协议(v0 草案)
+│   ├── 10-agent-connector.md  # 外部 Agent Connector 协议(v0 草案)
+│   ├── 11-openbuddy-agent.md  # OpenBuddy Agent 与配置室
+│   ├── 12-schema-evolution.md # Schema 演进提案
+│   ├── 13-ai-workspace-generation.md # AI 组合工作台(实现说明)
+│   ├── 14-component-protocol.md # 组件协议 v1:空间-时间表面
+│   └── 15-component-conformance.md # 组件合规检查清单
+├── schema/
+│   └── workspace.schema.json  # 可变层 JSON Schema(draft 2020-12)
+├── examples/                  # 同一 schema 下的三个领域
+│   ├── light-office.workspace.json   # 轻办公(第一等公民示例)
+│   ├── coding.workspace.json         # 开发环境
+│   └── video.workspace.json          # 视频工作台
+└── templates/                 # 可实例化的模板
+    ├── coding-war-room.workspace.json # 程序员任务作战台
+    ├── light-office-v1.workspace.json # v1 空间-时间轻办公工作台
+    └── daily-office-v1.workspace.json # 日常办公工作台(以“今天”为主轴)
+```
+
+## 当前状态
+
+- **M0**:workspace.json → 四层校验链 → 确定性渲染器,三份示例在 `apps/web` 中可直接打开;revision store、事件总线、右键菜单与动作预览可用。运行时零 LLM 调用。
+- **M1 个性化脚手架**:模板 → 用户实例 → revision 的本地文件存储;AI(确定性 mock)与手动设置走同一条 propose → diff → apply → rollback/reset 管线;编辑策略保护 grants 与审批档位;provenance 自动落章。真实 LLM 编辑器与 Agent 执行仍未接入。
+- **P1 配置室 + 任务作战台(mock)**:`/w/[id]` 展示任务收件箱、运行视图与 Agent 名单;支持右键分配、审批、取消,运行数据由 mock Harness 模拟。
+- **P2 AI 组合工作台(真实模型)**:`/` 进入配置室;用户选择工作方式或自由描述,OpenBuddy 用 Claude(`claude-opus-5`)从插件/布局/Agent 原语现场生成 **WorkspacePlan**,编译后走完整校验链,失败自动修复。草稿画布可直接配置/替换/移除/添加面板;对话继续改;启用后写入 `/w/[id]`。平台不预设任何个人工作台布局。
+- **组件协议 v1 最小运行切片**:`templates/light-office-v1.workspace.json` 使用 header/sidebar/main/overlay/splash 区域,新增 `nav-tabs`、`task-progress`、`splash-brand`,并把 `slide-editor`/`document-editor` 升级为简单编辑器。打开 `/w/light-office-v1` 可直接体验:顶栏导航切换、侧栏文档库与 Agent、任务进度浮层、启动动画。协议与合规清单见 [docs/14](docs/14-component-protocol.md)、[docs/15](docs/15-component-conformance.md);其余组件仍按旧 `WidgetManifest` 运行,完整迁移是下一步。
+- **日常办公工作台**:`templates/daily-office-v1.workspace.json` 把主轴从"文件"换成"今天"——顶栏 `day-brief`(日期 + 会议/待交/待批计数 + 下一件)、左栏 `today-inbox`(等你决定 / 今天要交 / 今天的会)、主区只放"手上的这一件"(正文/大纲两个视图)、右栏是这一件要用的料与附着在正文上的助手、启动层 `daily-briefing` 每天一次的今日简报。打开 `/w/daily-office-v1` 体验;`presence.repeat` 为此新增了 `once-per-day`。
+
+设计见 [docs/13-ai-workspace-generation.md](docs/13-ai-workspace-generation.md) 与 [docs/07-personalization.md](docs/07-personalization.md),路线见 [docs/06-roadmap.md](docs/06-roadmap.md)。
+
+## 架构演进
+
+首屏已从「成品工作台」演进为**配置室 + 与 OpenBuddy 的对话**:用户先描述工作方式,AI 生成一版可编辑草稿,再启用成个人工作台。平台拆成三个运行时模块——**Harness**(智能体运行器)、**Plugin System**(通用组件协议)、**Connector Layer**(外部 Agent 接入,如本地 Claude Code)。
+
+**程序员任务作战台**只是生成结果的一个例子:任务收件箱(今天/历史/进行中/未分配)、运行视图(点开执行中任务看 Claude Code/Codex 的实时 transcript)、Agent 名单与右键分配。换成文档、视频或完全不同的布局,都由数据决定。
+
+协议与实现见 [docs/08-three-modules.md](docs/08-three-modules.md) 至 [docs/15-component-conformance.md](docs/15-component-conformance.md);其中 [docs/14-component-protocol.md](docs/14-component-protocol.md) 把组件定义为**空间-时间表面**(可放主区/侧栏/顶栏/浮层/启动层,可常驻/短暂/任务驱动),是后续组件迁移的目标协议。
+
+## 开发
+
+需要 Node ≥ 24 与 pnpm 11。
+
+```bash
+pnpm install
+pnpm dev        # http://localhost:3000
+pnpm validate   # 校验 examples/ 与 templates/ 下全部工作台
+pnpm test       # Vitest:校验链 / 能力匹配 / 引用完整性 / 布局 / 菜单 / revision
+pnpm typecheck
+pnpm build
+```
+
+主要入口:
+
+| 路径 | 作用 |
+|---|---|
+| `/` | 重定向到 `/setup` |
+| `/setup` | AI 配置室:工作方式示例 + OpenBuddy 对话 + 草稿画布 |
+| `/examples` | 三份数据示例画廊 |
+| `/examples/[id]` | 示例工作台 |
+| `/w/[id]` | 已生成/已启用的个人工作台 |
+| `/w/light-office-v1` | v1 空间-时间轻办公工作台(header 导航 / sidebar / overlay / splash) |
+| `/w/daily-office-v1` | 日常办公工作台:今天(header)/ 收件箱(sidebar)/ 手上的这一件 / 今日简报 |
+| `/setup?workspace=[id]` | 对已有工作台进入配置模式 |
+| `/settings` | 模型设置:配置模型、API Key 与 Base URL |
+
+### AI 配置室(P2)
+
+#### 首次运行:三步接上模型
+
+没有任何可用凭据时,`/setup` **不会**让你先点一次生成再失败,而是直接给一个引导页:
+
+```
+启动 pnpm dev → 打开 http://localhost:3000
+  ①  /  →  /setup              「首次运行」引导:确认模型 / 填 Key / 保存并测试
+  ②  「配置模型」→ /settings?next=setup
+        填 API Key(模型默认 claude-opus-5,可改;Base URL 可选)
+        点「保存并测试」→ 当场发一个最小请求
+             ✅ 已连通 · claude-opus-5 · 1.2s → 自动回到 /setup
+             ❌ 说明原因 + 怎么改(见下表),留在原地改
+  ③  /setup 描述你的工作方式 → 生成草稿 → 启用工作台 → /w/<id>
+```
+
+只用配这一次。之后随时可以从配置室顶栏「模型设置」或任何工作台「更多 → 模型设置」回来改。
+
+`/setup?workspace=x`(配置模式)不会被拦,只在顶部提示「当前没有可用的模型」。
+
+#### 模型与凭据从哪来
+
+三种来源,逐字段生效,优先级 **配置文件 > 环境变量 > 默认值**:
+
+| 来源 | 怎么配 |
+|---|---|
+| 设置页(推荐) | 打开 `/settings` 填模型、API Key、Base URL;保存即生效,不用重启 |
+| 配置文件 | `.openbuddy/config.json`(可用 `OPENBUDDY_DATA_DIR` 改目录,或用 `OPENBUDDY_CONFIG` 指定整份文件),权限 600,已在 `.gitignore` 中 |
+| 环境变量 | `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN`、`OPENBUDDY_MODEL`、`ANTHROPIC_BASE_URL` |
+
+```json
+{
+  "model": "claude-opus-5",
+  "apiKey": "sk-ant-...",
+  "baseUrl": "https://api.anthropic.com"
+}
+```
+
+模型默认 `claude-opus-5`;`baseUrl` 用于自建或第三方兼容网关,也支持只写 `authToken`(Bearer 认证)。设置页对 Key 只回显掩码,响应里不会出现明文。
+
+#### 失败时怎么读错误
+
+生成失败与「测试连接」共用一套分类,文案都指向下一步动作:
+
+| 现象 | 含义 | 怎么办 |
+|---|---|---|
+| `API Key 无效或已过期`(401) | Key 写错/被吊销 | 重新粘贴 Key(注意别带空格) |
+| `API Key 无权访问该模型`(403) | Key 与 Base URL 账号不匹配,或模型未开通 | 核对 Base URL,或换有权限的 Key |
+| `模型 xxx 不存在`(404) | 模型名写错 | 改成正确的模型名 |
+| `模型限流`(429) / `暂时不可用`(5xx) / `超时` | 服务端临时问题 | 稍后重试,不用改配置 |
+| `连不上模型服务` | 网络或自建网关没起来 | 检查 Base URL 与网络 |
+
+打开首页 `/`:
+
+1. 选择「管理代码任务」「整理文档与 PPT」「剪辑视频」,或直接描述你的工作方式;
+2. OpenBuddy 调用真实模型生成一版**草稿工作台**;生成失败会自动带着校验问题修复(最多 2 次);
+3. 草稿区就是配置界面:
+   - 面板右上「…」→ 配置 props / 更换插件 / 移除;
+   - 顶部「＋ 添加面板」打开插件目录(未实现插件会标占位);
+   - 拖动面板标题可以换位置:放到另一个面板的边缘就是并排或上下,放到中央就是并入同一组标签;
+   - 拖动面板之间的分隔线可以调宽窄;
+   - 右侧对话可继续改布局、加面板,支持撤销与查看 diff;
+4. 点「启用工作台」生成 `/w/<id>` 实例;已有工作台可从顶部「配置」进入配置模式,保存为新 revision;新增 grants 需要确认。
+
+在自己的工作台(`/w/[id]`)上也能直接拖动分隔线:松手即保存成一个新版本,历史里记为「拖动分隔线调整分栏」,可以在「个性化设置」里回到之前的版本。示例页不是任何人的工作台,那里的调整只在这次访问内有效。
+
+在生成的程序员任务台里:
+
+- 点击运行中的任务,运行视图展示归一化的 log / tool-call / terminal / diff / 审批;
+- 右键未分派任务 →「分配给…」→ 选择 Agent(显示在线状态与能力);
+- 等待审批时直接「批准并写入 / 让它改」;写操作审批由人完成。
+
+**当前边界**:Harness 与外部 Agent 仍是进程内 mock(任务与运行态重启后重置);Claude Code/Codex 是模拟连接;文档/视频等部分插件仍是占位。真实 Connector 与持久化任务队列是下一步。
+
+也可以直接打开 **v1 轻办公工作台**:http://localhost:3000/w/light-office-v1 —— 顶栏导航切换幻灯片/文档/助手,侧栏是文档库与 Agent,任务运行的浮层进度和启动动画都来自 workspace 数据与 presence 规则。
+
+### 个性化配置(mock 编辑器)
+
+打开任意工作台 → 顶部「更多」→「个性化设置」:
+
+- **AI 改造(零 LLM mock)**:支持换主题色 / 切换密度 / 加一个 Agent / 给工作台改名;未识别意图会明确报错,不会猜测。
+- **手动配置**:主题色、密度产出与 AI 相同形状的 proposal。
+- 每次应用都会 revision + 1,可预览 patch、回到任意历史版本或重置为模板;新增 Agent 自动带 AI provenance。
+
+个性化状态存于 `.openbuddy/workspaces/<id>/`(`HEAD` + `rev-*.json` + `history.json` + `instance.json`),可用 `OPENBUDDY_DATA_DIR` 覆盖。删除该目录即可回到模板初始状态。API:
+
+```
+GET  /api/workspaces/[id]
+POST /api/workspaces/[id]/propose   {source:"ai",intent} | {source:"manual",settings}
+POST /api/workspaces/[id]/apply     {proposalId}
+POST /api/workspaces/[id]/rollback  {revision}
+POST /api/workspaces/[id]/reset
+```
+
+服务端生成并缓存 proposal(10 分钟),apply 前重跑编辑策略与四层校验;客户端不能直接提交任意 patch。
+
+### 界面与视觉
+
+视觉不是皮肤,而是 schema 的另一面:信息层级决定组件需要哪些字段,字段决定数据源。整体风格参照 Linear:白色平铺面板、细分隔线、近乎单色的界面,颜色只出现在状态图标、标签圆点和"往前走"的那个动作上。token 集中在 `packages/ui/src/styles/globals.css`:
+
+- **面板而非卡片**:工作台由无缝的白色面板(`.pane`)组成,面板之间只有 1px 细分隔线;顶栏 56px、面板标题栏 44px。只有浮层、弹窗和幻灯片画布才有阴影。
+- **近乎单色**:`--primary`(靛蓝)只用于前进动作与选中态;`--urgent` / `--soon` / `--calm` / `--progress` 四个语义色只出现在状态图标和圆点上,文字一律是灰阶。徽章是白底细边的胶囊(`Badge`,默认 `outline`)。
+- **字号**:正文 13px、次要信息 12px、分组标签 11.5px(`.ob-overline`),要读而不是扫的内容用 15px。两套字体栈:正文用 PingFang / Noto Sans;`--font-display`(宋体)只出现在今日简报与日期这类"展示时刻"。
+- **三个信息层级**:面板(标题栏)→ 分组带(`.band`:状态图标 + 名称 + 数量)→ 行(`.ob-item`:图标或头像 + 主行 + 元信息)。同一个 `.ob-item` 在主区是带细线的通栏行,在侧栏(`[data-rail]`)是圆角行,widget 不用关心自己被放在哪里。行永远至少有"是什么 / 多要紧 / 什么时候"三个信息。
+- 密度(`data-density`)、数据驱动的主题色(`settings.accentColor` 写入 `--primary`,所有选中态与色调用 `color-mix` 从它派生)、`placement.sizing.weight`(区域内的比例)都由 workspace 数据驱动,不是写死的样式。
+
+**界面用中文**:任务类型、Agent 的能力和工具、连接类型都显示中文(对照表在 `packages/widgets/src/data/labels.ts`),每个插件有中文名(`displayName`)。产品名和模型名保留原文;没有对照的标识也照原样显示,不做猜测。
+
+共用的界面件在 `packages/widgets/src/renderer/primitives.tsx`(`StatusGlyph`、`Band`、`Dot`、`LabelPill`、`EmptyState` 等),头像在 `packages/ui/src/components/avatar.tsx`。
+
+日常办公工作台因此可以做到:"今天"是一条带 `现在` 刻度的时间脊线,收件箱每行带类型与时间语义,幻灯片是 16:9 画布 + 讲者备注,助手是附着在当前对象上的对话。
+
+### 代码结构
+
+```
+apps/web/              # Next.js App Router:画廊、/examples/[id]、/setup、/w/[id]、/settings
+  src/lib/ai/          #   Claude 客户端 + 模型/凭据配置(文件 > env > 默认)
+  src/lib/harness.server.ts   # mock Harness:任务、外部 Agent、运行 transcript
+packages/core/         # @openbuddy/core —— 零 React
+  src/validation/      #   四层校验链(schema → grants → widget props → 引用)
+  src/layout/          #   workspace.json → ResolvedNode 渲染树(含降级占位);手工排布:移动面板、调整分栏
+  src/menus/           #   右键菜单 glob 匹配与 {{entity.*}} 模板
+  src/revision/        #   原子 patch、revision 历史、回滚
+  src/personalization/ #   proposal / 策略 / mock 编辑器 / 模板
+  src/node/            #   仅服务端:加载 schema/examples/templates、文件 revision store
+packages/widgets/      # @openbuddy/widgets —— 词汇表、13 个已实现 widget(另 6 个占位)、运行视图、渲染器、可拖动的分隔线与面板拖放
+packages/ui/           # @openbuddy/ui —— shadcn 组件、头像与 Tailwind v4 主题
+schema/                # 可变层 JSON Schema(运行时唯一真相)
+examples/              # 同一 schema 下的三份领域数据
+templates/             # 可实例化模板(任务作战台)
+scripts/               # validate-examples CLI
+```
+
+### 实现澄清
+
+- 示例只授予 `fs.read:<scope>`,因此 `file-list` / `file-tree` 的 `dataDeps` 采用 `fs.read`(而非 `docs/05-widget-registry.md` 中的 `fs.list`)。
+- 三份示例引用了 8 个尚未实现的 widget;它们以 `implemented: false` 注册在词汇表中,渲染为「本版本未实现」占位,从而保持「widget 名 ∈ 注册表」的严格校验不放松。
+- P1 的 Harness 与外部 Agent 连接是**进程内 mock**:任务、运行 transcript、Claude Code/Codex 连接不持久化,重启 dev server 会重置;workspace 实例仍写入 `.openbuddy/`。
+- schema 未对布局槽位做类型标注,因此 category 约束目前只强制「tabs 的直接子面板必须是 content widget」,其余位置约束仅作为元数据。

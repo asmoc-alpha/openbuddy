@@ -1,0 +1,371 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.aiworkbench.dev/workspace-1.json",
+  "title": "Workspace 定义(可变层的全部)",
+  "description": "一个工作台的全部可变部分:布局、动作(含右键菜单)、Agent、分派规则、工作流。内核(账号/权限/Agent 运行时/渲染器)不在此文件中。本 schema 刻意不含任何领域词汇:轻办公、coding、视频工作台都是同一 schema 下的不同数据。",
+  "type": "object",
+  "required": ["version", "revision", "title", "views", "actions", "agents"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$", "description": "本定义的语义版本,人工升级" },
+    "revision": { "type": "integer", "minimum": 1, "description": "每次编辑(人或 AI)自动 +1,是回滚的单位" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "description": { "type": "string" },
+    "baseTemplate": { "type": "string", "description": "如 light-office@1,'回到默认'即重置到此模板" },
+    "editedBy": { "enum": ["user", "ai", "system"], "description": "最后一次编辑者" },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "locale": { "type": "string" },
+        "density": { "enum": ["compact", "comfortable"] },
+        "accentColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+      },
+      "additionalProperties": false
+    },
+    "grants": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z0-9*._:/-]+$" },
+      "description": "本工作台被授予的内核能力(支持 : 路径限定与 * 通配)。AI 生成的动作只能绑定在这里出现过的能力。内建能力(workspace.edit 等)无需授予。"
+    },
+    "knowledge": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/knowledgeBase" }
+    },
+    "views": {
+      "type": "object",
+      "required": ["root"],
+      "properties": {
+        "root": { "$ref": "#/$defs/layoutNode" },
+        "regions": { "$ref": "#/$defs/surfaceRegions" }
+      },
+      "additionalProperties": false
+    },
+    "actions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/action" },
+      "description": "动作注册表。menus 决定它出现在哪个右键菜单/工具栏——这就是'右键菜单可 DIY'的全部机制。"
+    },
+    "agents": { "type": "array", "items": { "$ref": "#/$defs/agent" } },
+    "dispatch": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/dispatchRule" },
+      "description": "任务到 Agent 的路由。agents 为空数组 = 待分派(人拖给谁就是谁)。"
+    },
+    "workflows": { "type": "array", "items": { "$ref": "#/$defs/workflow" } }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "provenance": {
+      "type": "object",
+      "required": ["by", "at"],
+      "properties": {
+        "by": { "enum": ["user", "ai", "system"] },
+        "at": { "type": "string", "format": "date-time" },
+        "intent": { "type": "string", "description": "若由 AI 添加,记录用户当时的自然语言指令——界面徽章和审查都依赖它" }
+      },
+      "additionalProperties": false
+    },
+    "layoutNode": {
+      "oneOf": [
+        { "$ref": "#/$defs/splitNode" },
+        { "$ref": "#/$defs/tabsNode" },
+        { "$ref": "#/$defs/panelNode" }
+      ]
+    },
+    "splitNode": {
+      "type": "object",
+      "required": ["type", "direction", "children"],
+      "properties": {
+        "type": { "const": "split" },
+        "direction": { "enum": ["row", "column"] },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/layoutNode" }, "minItems": 2 },
+        "sizes": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 100 }, "description": "百分比,数量须与 children 一致(内核强制)" }
+      },
+      "additionalProperties": false
+    },
+    "tabsNode": {
+      "type": "object",
+      "required": ["type", "children"],
+      "properties": {
+        "type": { "const": "tabs" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/panelNode" }, "minItems": 1 },
+        "active": { "type": "string", "description": "默认激活的 panel id" },
+        "showTriggers": { "type": "boolean", "description": "false = 由工作台 header/sidebar 导航控制激活面板" }
+      },
+      "additionalProperties": false
+    },
+    "panelNode": {
+      "type": "object",
+      "required": ["type", "widget"],
+      "properties": {
+        "type": { "const": "panel" },
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "widget": { "$ref": "#/$defs/widgetRef" },
+        "placement": { "$ref": "#/$defs/placement" },
+        "presence": { "$ref": "#/$defs/presence" },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      },
+      "additionalProperties": false
+    },
+    "widgetRef": {
+      "type": "object",
+      "required": ["widget"],
+      "properties": {
+        "widget": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "必须来自内核组件注册表——AI 只能拼注册表里有的乐高" },
+        "props": { "type": "object", "description": "由该 widget 自身的 props schema 做第二层校验" }
+      },
+      "additionalProperties": false
+    },
+    "action": {
+      "type": "object",
+      "required": ["id", "label", "run"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "icon": { "type": "string", "description": "图标名,来自内核图标库" },
+        "menus": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^(context|toolbar|menu):[a-zA-Z0-9:/.*-]+$", "description": "出现位置,如 context:file/*.pptx、context:*、toolbar:main" }
+        },
+        "shortcut": { "type": "string" },
+        "confirm": { "type": "boolean", "default": false, "description": "true = 执行前弹确认(写操作建议开启)" },
+        "run": { "$ref": "#/$defs/runSpec" },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      },
+      "additionalProperties": false
+    },
+    "runSpec": {
+      "oneOf": [
+        { "$ref": "#/$defs/capabilityRun" },
+        { "$ref": "#/$defs/agentRun" },
+        { "$ref": "#/$defs/chainRun" }
+      ]
+    },
+    "capabilityRun": {
+      "type": "object",
+      "required": ["type", "capability", "params"],
+      "properties": {
+        "type": { "const": "call-capability" },
+        "capability": { "type": "string", "pattern": "^[a-z0-9*._:-]+$" },
+        "params": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "agentRun": {
+      "type": "object",
+      "required": ["type", "agent", "task"],
+      "properties": {
+        "type": { "const": "invoke-agent" },
+        "agent": { "type": "string", "description": "目标 agent id" },
+        "task": { "type": "string", "description": "任务模板;{{entity.*}} 在执行时由触发上下文(右键对象/工作流负载)填充" }
+      },
+      "additionalProperties": false
+    },
+    "chainRun": {
+      "type": "object",
+      "required": ["type", "steps"],
+      "properties": {
+        "type": { "const": "chain" },
+        "steps": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "按序执行的其他 action id;前一步失败即停止" }
+      },
+      "additionalProperties": false
+    },
+    "agent": {
+      "type": "object",
+      "required": ["id", "name", "model"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "name": { "type": "string" },
+        "model": { "$ref": "#/$defs/modelSpec" },
+        "systemPrompt": { "type": "string" },
+        "tools": { "type": "array", "items": { "type": "string" }, "description": "此 agent 可调用的能力,应是 grants 的子集(最小权限)" },
+        "knowledge": { "type": "array", "items": { "type": "string" }, "description": "挂载的知识库 id" },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "approval": { "enum": ["auto", "ask", "forbidden"], "default": "ask", "description": "auto=免审执行 / ask=产出需人批准 / forbidden=只读不执行" },
+            "maxCostPerTask": { "type": "number", "minimum": 0 },
+            "concurrency": { "type": "integer", "minimum": 1 }
+          },
+          "additionalProperties": false
+        },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      },
+      "additionalProperties": false
+    },
+    "modelSpec": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "required": ["primary"],
+          "properties": {
+            "primary": { "type": "string" },
+            "fallback": { "type": "string", "description": "主模型失败时降级" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "dispatchRule": {
+      "type": "object",
+      "required": ["id", "match", "assign"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "match": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "taskType": { "type": "string", "description": "任务类型或 *" },
+            "entity": { "type": "string", "description": "实体 glob,如 video/*、docs/*.pptx" }
+          },
+          "additionalProperties": false
+        },
+        "assign": {
+          "type": "object",
+          "required": ["agents", "mode"],
+          "properties": {
+            "agents": { "type": "array", "items": { "type": "string" } },
+            "mode": { "enum": ["single", "fan-out", "pipeline"], "description": "single=选一个 / fan-out=并行全做 / pipeline=接力" },
+            "onComplete": { "type": "string", "description": "完成后执行的 action id" }
+          },
+          "additionalProperties": false
+        },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      },
+      "additionalProperties": false
+    },
+    "workflow": {
+      "type": "object",
+      "required": ["id", "trigger", "steps"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "name": { "type": "string" },
+        "trigger": { "$ref": "#/$defs/trigger" },
+        "steps": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "按序执行的 action id;{{entity}} 由触发事件负载填充" },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      },
+      "additionalProperties": false
+    },
+    "trigger": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "cron"],
+          "properties": {
+            "type": { "const": "schedule" },
+            "cron": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["type", "event"],
+          "properties": {
+            "type": { "const": "event" },
+            "event": { "type": "string", "description": "内核事件名,如 fs.created、pr.opened" },
+            "filter": { "type": "object", "description": "事件负载的匹配条件,如 {\"path\":\"media/**\"}" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "knowledgeBase": {
+      "type": "object",
+      "required": ["id", "name", "source"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "name": { "type": "string" },
+        "source": {
+          "type": "object",
+          "required": ["type"],
+          "properties": {
+            "type": { "enum": ["folder", "upload", "notion", "url"] },
+            "path": { "type": "string" },
+            "url": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "placement": {
+      "type": "object",
+      "required": ["regions", "role"],
+      "properties": {
+        "regions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "app.header",
+              "app.sidebar",
+              "app.main",
+              "app.footer",
+              "app.overlay",
+              "app.splash"
+            ]
+          }
+        },
+        "role": {
+          "enum": ["content", "navigation", "chrome", "overlay", "transient"]
+        },
+        "sizing": {
+          "type": "object",
+          "properties": {
+            "minWidth": { "type": "number", "minimum": 0 },
+            "minHeight": { "type": "number", "minimum": 0 },
+            "weight": { "type": "number", "minimum": 0 },
+            "maxInstances": { "type": "integer", "minimum": 1 }
+          },
+          "additionalProperties": false
+        },
+        "behavior": {
+          "type": "object",
+          "properties": {
+            "dismissible": { "type": "boolean" },
+            "modal": { "type": "boolean" },
+            "stacking": { "type": "number" },
+            "focusTrap": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "presence": {
+      "type": "object",
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "enum": ["persistent", "conditional", "transient", "scheduled"]
+        },
+        "showOn": { "type": "object" },
+        "showWhen": { "type": "object" },
+        "dismissOn": { "type": "object" },
+        "repeat": {
+          "enum": ["once-per-session", "once-per-day", "once-per-mount", "every-mount"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "surfaceList": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/panelNode" }
+    },
+    "surfaceRegions": {
+      "type": "object",
+      "properties": {
+        "header": { "$ref": "#/$defs/surfaceList" },
+        "sidebar": { "$ref": "#/$defs/surfaceList" },
+        "footer": { "$ref": "#/$defs/surfaceList" },
+        "overlay": { "$ref": "#/$defs/surfaceList" },
+        "splash": { "$ref": "#/$defs/surfaceList" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

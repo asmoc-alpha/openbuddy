@@ -1,0 +1,89 @@
+"use client";
+
+import Link from "next/link";
+import { MoreHorizontal, ScanSearch, Settings, Wand2 } from "lucide-react";
+
+import type { Workspace } from "@openbuddy/core/client";
+import { Button } from "@openbuddy/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@openbuddy/ui/components/dropdown-menu";
+
+import { ProjectIcon } from "./project-icon";
+import {
+  WorkspaceSwitcher,
+  type SwitcherExample,
+} from "./workspace-switcher";
+
+export function WorkspaceHeader({
+  workspace,
+  examples,
+  onOpenInspector,
+  onOpenPersonalize,
+}: {
+  workspace: Workspace;
+  examples: SwitcherExample[];
+  onOpenInspector: () => void;
+  onOpenPersonalize: () => void;
+}) {
+  const configHref = workspace.id
+    ? `/setup?workspace=${encodeURIComponent(workspace.id)}`
+    : "/setup";
+
+  return (
+    <header className="flex h-14 shrink-0 items-center gap-3 border-b pr-2.5 pl-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <WorkspaceSwitcher examples={examples} currentId={workspace.id} />
+        <span className="h-4 w-px shrink-0 bg-border" aria-hidden />
+        <div className="flex min-w-0 items-center gap-2">
+          <ProjectIcon id={workspace.id ?? workspace.title} />
+          <h1 className="truncate text-base leading-none font-semibold tracking-[-0.01em]">
+            {workspace.title}
+          </h1>
+          <span className="shrink-0 text-xs text-muted-foreground">
+            rev {workspace.revision}
+          </span>
+        </div>
+      </div>
+
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <Button variant="outline" asChild className="gap-1.5">
+          <Link href={configHref}>
+            <Wand2 />
+            配置
+          </Link>
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="icon" aria-label="更多">
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" sideOffset={8} className="w-52">
+            <DropdownMenuItem asChild>
+              <Link href="/examples">示例画廊</Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/settings">
+                <Settings />
+                模型设置
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onOpenPersonalize}>
+              个性化设置
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onOpenInspector}>
+              <ScanSearch />
+              内核检查器
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </header>
+  );
+}

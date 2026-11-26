@@ -1,0 +1,83 @@
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+export type InstanceOrigin = "template" | "generated";
+
+export interface WorkspaceInstanceMeta {
+  id: string;
+  origin: InstanceOrigin;
+  templateId?: string;
+  templateVersion?: string;
+  createdAt: string;
+  headRevision: number;
+}
+
+export function instanceMetaPath(directory: string): string {
+  return path.join(directory, "instance.json");
+}
+
+export function readInstanceMeta(
+  directory: string,
+): WorkspaceInstanceMeta | null {
+  const file = instanceMetaPath(directory);
+  if (!existsSync(file)) return null;
+
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    if (typeof raw !== "object" || raw === null) return null;
+    const meta = raw as Partial<WorkspaceInstanceMeta>;
+    if (
+      typeof meta.id !== "string" ||
+      typeof meta.createdAt !== "string" ||
+      typeof meta.headRevision !== "number"
+    ) {
+      return null;
+    }
+    const origin: InstanceOrigin =
+      meta.origin === "generated" ? "generated" : "template";
+    return {
+      id: meta.id,
+      origin,
+      ...(typeof meta.templateId === "string"
+        ? { templateId: meta.templateId }
+        : {}),
+      ...(typeof meta.templateVersion === "string"
+        ? { templateVersion: meta.templateVersion }
+        : {}),
+      createdAt: meta.createdAt,
+      headRevision: meta.headRevision,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeInstanceMeta(
+  directory: string,
+  meta: WorkspaceInstanceMeta,
+): void {
+  const target = instanceMetaPath(directory);
+  const temporary = `${target}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(meta, null, 2)}\n`, "utf8");
+  renameSync(temporary, target);
+}
+
+export function synthesizeInstanceMeta(input: {
+  id: string;
+  origin?: InstanceOrigin;
+  templateId?: string;
+  templateVersion?: string;
+  createdAt: string;
+  headRevision: number;
+}): WorkspaceInstanceMeta {
+  return {
+    id: input.id,
+    origin: input.origin ?? "template",
+    ...(input.templateId ? { templateId: input.templateId } : {}),
+    ...(input.templateVersion
+      ? { templateVersion: input.templateVersion }
+      : {}),
+    createdAt: input.createdAt,
+    headRevision: input.headRevision,
+  };
+}

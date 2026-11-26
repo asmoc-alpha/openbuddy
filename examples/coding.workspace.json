@@ -1,0 +1,145 @@
+{
+  "$schema": "https://schemas.aiworkbench.dev/workspace-1.json",
+  "id": "coding",
+  "version": "2.0.1",
+  "revision": 41,
+  "title": "Coding 工作台",
+  "description": "同一份 schema 表达一个开发环境:文件树/编辑器/终端/任务板,外加一个评审双 Agent 扇出。",
+  "baseTemplate": "coding@2",
+  "editedBy": "user",
+  "updatedAt": "2026-11-16T11:05:00Z",
+  "settings": { "locale": "zh-CN", "density": "compact", "accentColor": "#0ea5e9" },
+  "grants": [
+    "fs.read:repos/**",
+    "fs.write:repos/**",
+    "shell.run",
+    "git.*",
+    "http.fetch",
+    "agent.invoke"
+  ],
+  "knowledge": [
+    { "id": "repo-docs", "name": "仓库文档", "source": { "type": "folder", "path": "repos/docs/" } },
+    { "id": "adr", "name": "架构决策记录", "source": { "type": "folder", "path": "repos/adr/" } }
+  ],
+  "views": {
+    "root": {
+      "type": "split",
+      "direction": "row",
+      "sizes": [18, 54, 28],
+      "children": [
+        { "type": "panel", "id": "files", "title": "文件树", "widget": { "widget": "file-tree", "props": { "root": "repos/main", "ignore": ["node_modules", "dist"] } } },
+        {
+          "type": "split",
+          "direction": "column",
+          "sizes": [64, 36],
+          "children": [
+            {
+              "type": "tabs",
+              "active": "editor",
+              "children": [
+                { "type": "panel", "id": "editor", "title": "编辑器", "widget": { "widget": "code-editor", "props": { "formatOnSave": true } } },
+                { "type": "panel", "id": "diff", "title": "差异视图", "widget": { "widget": "diff-view", "props": { "source": "git" } } }
+              ]
+            },
+            { "type": "panel", "id": "terminal", "title": "终端", "widget": { "widget": "terminal", "props": { "shell": "zsh" } } }
+          ]
+        },
+        {
+          "type": "split",
+          "direction": "column",
+          "sizes": [55, 45],
+          "children": [
+            { "type": "panel", "id": "tasks", "title": "任务", "widget": { "widget": "task-board", "props": { "groupBy": "agent" } } },
+            { "type": "panel", "id": "agents", "title": "Agent 名单", "widget": { "widget": "agent-roster", "props": {} } }
+          ]
+        }
+      ]
+    }
+  },
+  "actions": [
+    {
+      "id": "exec-tests",
+      "label": "运行测试",
+      "menus": [],
+      "run": { "type": "call-capability", "capability": "shell.run", "params": { "command": "pnpm test" } }
+    },
+    {
+      "id": "notify-build",
+      "label": "通知构建结果",
+      "menus": [],
+      "run": { "type": "call-capability", "capability": "http.fetch", "params": { "url": "https://hooks.internal/ci", "method": "POST" } }
+    },
+    {
+      "id": "run-tests",
+      "label": "测试并通知",
+      "icon": "play",
+      "menus": ["toolbar:main"],
+      "shortcut": "⌘U",
+      "run": { "type": "chain", "steps": ["exec-tests", "notify-build"] }
+    },
+    {
+      "id": "fix-lint",
+      "label": "让 AI 修 lint",
+      "icon": "wand",
+      "menus": ["context:file/*"],
+      "confirm": true,
+      "run": { "type": "invoke-agent", "agent": "coder", "task": "修复 {{entity.path}} 的 lint 报错,不改业务逻辑,改完跑测试" },
+      "provenance": { "by": "ai", "at": "2026-11-08T15:30:00Z", "intent": "lint 报警太多,右键就能修就好了" }
+    },
+    {
+      "id": "request-review",
+      "label": "请求评审",
+      "icon": "eye",
+      "menus": ["context:branch/*"],
+      "run": { "type": "invoke-agent", "agent": "reviewer", "task": "评审 {{entity.branch}} 的改动,输出结论与风险清单" }
+    },
+    {
+      "id": "ai-customize-menu",
+      "label": "让 AI 定制这个菜单…",
+      "menus": ["context:*"],
+      "run": { "type": "call-capability", "capability": "workspace.edit", "params": { "target": "contextMenu", "mode": "ai-dialog" } },
+      "provenance": { "by": "system", "at": "2026-01-01T00:00:00Z" }
+    }
+  ],
+  "agents": [
+    {
+      "id": "coder",
+      "name": "编码 Agent",
+      "model": { "primary": "claude-sonnet-4.6", "fallback": "glm-5" },
+      "systemPrompt": "你是资深工程师。改动最小化,始终先读后写。",
+      "tools": ["fs.read", "fs.write", "shell.run", "git.diff", "git.commit"],
+      "knowledge": ["repo-docs", "adr"],
+      "limits": { "approval": "ask", "maxCostPerTask": 3.0, "concurrency": 2 }
+    },
+    {
+      "id": "reviewer",
+      "name": "评审 Agent",
+      "model": "glm-5",
+      "systemPrompt": "你是代码评审人,只读不改。按正确性/安全/可维护性输出意见。",
+      "tools": ["fs.read", "git.diff"],
+      "limits": { "approval": "auto", "maxCostPerTask": 1.0 }
+    },
+    {
+      "id": "security-reviewer",
+      "name": "安全评审 Agent",
+      "model": "glm-5",
+      "systemPrompt": "你专注安全:注入、越权、密钥泄漏、依赖风险。",
+      "tools": ["fs.read", "git.diff"],
+      "limits": { "approval": "auto", "maxCostPerTask": 1.0 }
+    }
+  ],
+  "dispatch": [
+    { "id": "route-code", "match": { "taskType": "code-change" }, "assign": { "agents": ["coder"], "mode": "single" } },
+    { "id": "route-review", "match": { "taskType": "review" }, "assign": { "agents": ["reviewer", "security-reviewer"], "mode": "fan-out", "onComplete": "notify-build" } },
+    { "id": "route-unmatched", "match": { "taskType": "*" }, "assign": { "agents": [], "mode": "single" } }
+  ],
+  "workflows": [
+    {
+      "id": "on-pr-opened",
+      "name": "PR 打开自动评审",
+      "trigger": { "type": "event", "event": "pr.opened", "filter": { "repo": "main" } },
+      "steps": ["request-review"],
+      "provenance": { "by": "user", "at": "2026-10-28T10:00:00Z" }
+    }
+  ]
+}

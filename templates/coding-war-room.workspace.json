@@ -1,0 +1,120 @@
+{
+  "$schema": "https://schemas.aiworkbench.dev/workspace-1.json",
+  "id": "coding-war-room",
+  "version": "1.0.0",
+  "revision": 1,
+  "title": "任务作战台",
+  "description": "程序员的日常:任务收件箱 + 运行视图 + Agent 名单。任务与运行态来自 Harness,不在 workspace 里。",
+  "baseTemplate": "coding-war-room@1",
+  "editedBy": "system",
+  "updatedAt": "2026-11-18T00:00:00Z",
+  "settings": { "locale": "zh-CN", "density": "comfortable" },
+  "grants": [
+    "fs.read:repos/**",
+    "fs.write:repos/**",
+    "shell.run",
+    "git.*",
+    "agent.invoke"
+  ],
+  "knowledge": [
+    { "id": "repo-docs", "name": "仓库文档", "source": { "type": "folder", "path": "repos/docs/" } }
+  ],
+  "views": {
+    "root": {
+      "type": "split",
+      "direction": "row",
+      "sizes": [24, 50, 26],
+      "children": [
+        {
+          "type": "panel",
+          "id": "inbox",
+          "title": "任务",
+          "widget": {
+            "widget": "task-board",
+            "props": { "mode": "tasks", "period": "today", "showHistory": true }
+          }
+        },
+        {
+          "type": "panel",
+          "id": "run",
+          "title": "运行",
+          "widget": { "widget": "run-viewer", "props": { "follow": true } }
+        },
+        {
+          "type": "panel",
+          "id": "agents",
+          "title": "Agent 名单",
+          "widget": { "widget": "agent-roster", "props": { "showHealth": true } }
+        }
+      ]
+    }
+  },
+  "actions": [
+    {
+      "id": "assign-task",
+      "label": "分配给…",
+      "icon": "user-round",
+      "menus": ["context:task/*"],
+      "run": {
+        "type": "call-capability",
+        "capability": "task.assign",
+        "params": { "mode": "pick-agent" }
+      }
+    },
+    {
+      "id": "cancel-task",
+      "label": "取消任务",
+      "icon": "x",
+      "menus": ["context:task/*"],
+      "confirm": true,
+      "run": {
+        "type": "call-capability",
+        "capability": "task.cancel",
+        "params": {}
+      }
+    },
+    {
+      "id": "ai-customize-menu",
+      "label": "让 AI 定制这个菜单…",
+      "menus": ["context:*"],
+      "run": {
+        "type": "call-capability",
+        "capability": "workspace.edit",
+        "params": { "target": "contextMenu", "mode": "ai-dialog" }
+      },
+      "provenance": { "by": "system", "at": "2026-01-01T00:00:00Z" }
+    }
+  ],
+  "agents": [
+    {
+      "id": "openbuddy",
+      "name": "OpenBuddy",
+      "model": { "primary": "claude-sonnet-5", "fallback": "glm-5" },
+      "systemPrompt": "你是 OpenBuddy,负责配置工作台、分派任务和解释运行结果。",
+      "tools": ["workspace.edit", "fs.read", "git.diff"],
+      "knowledge": ["repo-docs"],
+      "limits": { "approval": "ask", "maxCostPerTask": 2.0 }
+    },
+    {
+      "id": "reviewer",
+      "name": "评审 Agent",
+      "model": "glm-5",
+      "systemPrompt": "你是代码评审人,只读不改。",
+      "tools": ["fs.read", "git.diff"],
+      "limits": { "approval": "auto", "maxCostPerTask": 1.0 }
+    }
+  ],
+  "dispatch": [
+    {
+      "id": "route-review",
+      "match": { "taskType": "review" },
+      "assign": { "agents": ["reviewer"], "mode": "single" }
+    },
+    {
+      "id": "route-unmatched",
+      "match": { "taskType": "*" },
+      "assign": { "agents": [], "mode": "single" }
+    }
+  ],
+  "workflows": []
+}

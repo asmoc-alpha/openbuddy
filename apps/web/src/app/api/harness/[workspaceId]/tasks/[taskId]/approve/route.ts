@@ -1,0 +1,42 @@
+import {
+  harnessError,
+  harnessOk,
+  invalidHarnessRequest,
+} from "@/lib/harness-api";
+import { approveTask } from "@/lib/harness.server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function POST(
+  request: Request,
+  {
+    params,
+  }: { params: Promise<{ workspaceId: string; taskId: string }> },
+) {
+  const { workspaceId, taskId } = await params;
+  if (
+    !/^[a-z][a-z0-9-]*$/.test(workspaceId) ||
+    !/^[a-zA-Z0-9-]+$/.test(taskId)
+  ) {
+    return invalidHarnessRequest("非法 workspaceId 或 taskId");
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return invalidHarnessRequest("请求体必须是 JSON");
+  }
+  const decision =
+    typeof body === "object" && body !== null
+      ? (body as { decision?: unknown }).decision
+      : undefined;
+  if (decision !== "approve" && decision !== "request-change") {
+    return invalidHarnessRequest("decision 必须是 approve 或 request-change");
+  }
+
+  const result = approveTask(workspaceId, taskId, decision);
+  if (!result.ok) return harnessError(result.error);
+  return harnessOk({ task: result.value });
+}

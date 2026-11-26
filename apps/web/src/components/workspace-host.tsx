@@ -1,0 +1,206 @@
+"use client";
+
+import { useCallback, useMemo, useState } from "react";
+
+import type {
+  EntityRef,
+  ResolvedNode,
+  ResolvedRegions,
+  Workspace,
+  WorkspaceEvent,
+} from "@openbuddy/core/client";
+import {
+  EventBusProvider,
+  WorkspaceContextMenu,
+  useWorkspaceEvent,
+  type WorkspaceRuntime,
+} from "@openbuddy/widgets";
+
+import { useLayoutResize } from "@/hooks/use-layout-resize";
+import { useWorkspaceRuntime } from "@/hooks/use-workspace-runtime";
+import { useWorkspaceSession } from "@/hooks/use-workspace-session";
+import { workspaceThemeStyle } from "@/lib/workspace-theme";
+
+import { KernelInspector } from "./kernel-inspector";
+import { PersonalizationDialog } from "./personalization/personalization-dialog";
+import { WorkspaceHeader } from "./workspace-header";
+import { WorkspaceShell } from "./workspace-shell";
+import type { SwitcherExample } from "./workspace-switcher";
+
+export function WorkspaceHost({
+  id,
+  workspace: seedWorkspace,
+  root: seedRoot,
+  regions: seedRegions,
+  examples,
+  persistLayout = false,
+}: {
+  id: string;
+  workspace: Workspace;
+  root: ResolvedNode;
+  regions?: ResolvedRegions;
+  examples: SwitcherExample[];
+  /**
+   * Whether dragging a divider is written into the workspace. An example is
+   * not anyone's to change, so there the new shares last for the visit only.
+   */
+  persistLayout?: boolean;
+}) {
+  const session = useWorkspaceSession({
+    id,
+    workspace: seedWorkspace,
+    root: seedRoot,
+    regions: seedRegions,
+  });
+  const { workspace, root, regions } = session;
+  const usesRuntime = useMemo(
+    () => regionsUseRuntime(regions) || layoutUsesRuntime(root),
+    [regions, root],
+  );
+  const { runtime, error: runtimeError } = useWorkspaceRuntime(
+    workspace.id ?? id,
+    usesRuntime,
+  );
+  const [selection, setSelection] = useState<EntityRef | null>(null);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [personalizeOpen, setPersonalizeOpen] = useState(false);
+  const layout = useLayoutResize(session, id);
+
+  const handleSelect = useCallback(
+    (entity: EntityRef) => {
+      setSelection(entity);
+      if (entity.kind === "task" && entity.id) {
+        runtime.selectTask(entity.id);
+      }
+    },
+    [runtime],
+  );
+
+  return (
+    <EventBusProvider>
+      <div
+        style={workspaceThemeStyle(workspace.settings)}
+        data-density={workspace.settings?.density ?? "comfortable"}
+        className="flex h-svh flex-col overflow-hidden bg-card"
+      >
+        <WorkspaceHeader
+          workspace={workspace}
+          examples={examples}
+          onOpenInspector={() => setInspectorOpen(true)}
+          onOpenPersonalize={() => setPersonalizeOpen(true)}
+        />
+
+        {session.loadError ? (
+          <div className="border-b bg-destructive/8 px-4 py-1.5 text-[13px] text-destructive">
+            个性化状态同步失败,当前显示模板版本:{session.loadError}
+          </div>
+        ) : null}
+
+        {runtimeError ? (
+          <div className="border-b bg-destructive/8 px-4 py-1.5 text-[13px] text-destructive">
+            Harness 同步失败(任务/运行视图可能过期):{runtimeError}
+          </div>
+        ) : null}
+
+        {layout.error ? (
+          <div className="border-b bg-destructive/8 px-4 py-1.5 text-[13px] text-destructive">
+            分栏宽度没能保存,刷新后会恢复原样:{layout.error}
+          </div>
+        ) : null}
+
+        <main className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
+          <div className="h-full min-w-[760px]">
+            <WorkspaceShell
+              workspace={workspace}
+              root={root}
+              regions={regions}
+              runtime={runtime}
+              selection={selection}
+              onResize={persistLayout ? layout.resize : undefined}
+            />
+          </div>
+        </main>
+
+        <WorkspaceContextMenu
+          actions={workspace.actions}
+          workspace={workspace}
+          runtime={runtime}
+        />
+        <KernelInspector
+          workspace={workspace}
+          selection={selection}
+          open={inspectorOpen}
+          onOpenChange={setInspectorOpen}
+        />
+        <PersonalizationDialog
+          open={personalizeOpen}
+          onOpenChange={setPersonalizeOpen}
+          session={session}
+        />
+        <SelectionBridge onSelect={handleSelect} />
+        <RuntimeCommandBridge runtime={runtime} />
+      </div>
+    </EventBusProvider>
+  );
+}
+
+function regionsUseRuntime(regions?: ResolvedRegions): boolean {
+  return Boolean(
+    regions &&
+      (regions.header?.length ||
+        regions.sidebar?.length ||
+        regions.footer?.length ||
+        regions.overlay?.length ||
+        regions.splash?.length),
+  );
+}
+
+function layoutUsesRuntime(node: ResolvedNode): boolean {
+  if (node.kind === "panel") {
+    if (node.widget === "run-viewer") return true;
+    return (
+      node.widget === "task-board" &&
+      (node.props as { mode?: unknown }).mode === "tasks"
+    );
+  }
+  return node.children.some(layoutUsesRuntime);
+}
+
+function SelectionBridge({
+  onSelect,
+}: {
+  onSelect: (entity: EntityRef) => void;
+}) {
+  useWorkspaceEvent(
+    "select",
+    useCallback(
+      (event: Extract<WorkspaceEvent, { type: "select" }>) => {
+        onSelect(event.payload.entity);
+      },
+      [onSelect],
+    ),
+  );
+  return null;
+}
+
+function RuntimeCommandBridge({ runtime }: { runtime: WorkspaceRuntime }) {
+  useWorkspaceEvent(
+    "command",
+    useCallback(
+      (event: Extract<WorkspaceEvent, { type: "command" }>) => {
+        if (event.payload.command !== "task.approve") return;
+        const args = event.payload.args as
+          | { taskId?: unknown; decision?: unknown }
+          | undefined;
+        if (typeof args?.taskId !== "string") return;
+        const decision =
+          args.decision === "request-change" ? "request-change" : "approve";
+        void runtime.approveTask(args.taskId, decision).catch((cause) => {
+          window.alert(cause instanceof Error ? cause.message : String(cause));
+        });
+      },
+      [runtime],
+    ),
+  );
+  return null;
+}
