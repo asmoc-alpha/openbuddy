@@ -1,10 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { MoreHorizontal, ScanSearch, Settings, Wand2 } from "lucide-react";
+import {
+  Folder,
+  MoreHorizontal,
+  ScanSearch,
+  Settings,
+  Wand2,
+} from "lucide-react";
 
 import type { Workspace } from "@openbuddy/core/client";
 import type { WorkspaceLibrary } from "@/lib/instances.server";
+import { shortenHome } from "@openbuddy/widgets";
 import { Button } from "@openbuddy/ui/components/button";
 import {
   DropdownMenu,
@@ -20,11 +27,16 @@ import { WorkspaceSwitcher, type SwitcherEntry } from "./workspace-switcher";
 export function WorkspaceHeader({
   workspace,
   library,
+  workingDirectory,
+  onOpenDirectory,
   onOpenInspector,
   onOpenPersonalize,
 }: {
   workspace: Workspace;
   library: WorkspaceLibrary;
+  /** Set when this workbench hands its tasks to a real agent. */
+  workingDirectory?: string | null;
+  onOpenDirectory: () => void;
   onOpenInspector: () => void;
   onOpenPersonalize: () => void;
 }) {
@@ -64,6 +76,14 @@ export function WorkspaceHeader({
           <span className="shrink-0 text-xs text-muted-foreground">
             rev {workspace.revision}
           </span>
+          {workingDirectory ? (
+            <span
+              className="hidden min-w-0 max-w-56 shrink-0 truncate rounded-full border border-border px-2 py-0.5 text-[11px] font-medium leading-4 text-secondary-foreground shadow-xs xl:block"
+              title={`任务交给 Claude Code,在这个目录里执行:${workingDirectory}`}
+            >
+              {shortenHome(workingDirectory)}
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -87,8 +107,12 @@ export function WorkspaceHeader({
             <DropdownMenuItem asChild>
               <Link href="/settings">
                 <Settings />
-                模型设置
+                设置
               </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onOpenDirectory}>
+              <Folder />
+              工作目录…
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={onOpenPersonalize}>
               个性化设置

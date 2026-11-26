@@ -40,6 +40,11 @@ import {
   getValidationContext,
   instanceDirectory,
 } from "./templates.server";
+import { releaseLiveTasks } from "./agents/live-harness.server";
+import {
+  clearWorkingDirectory,
+  workingDirectoryEntry,
+} from "./agents/settings.server";
 
 export type WorkspaceServiceErrorCode =
   | PersonalizationErrorCode
@@ -397,9 +402,15 @@ export function discardWorkspace(id: string): "removed" | "not-found" {
   globals.services?.delete(id);
   clearInstanceProposals(id);
 
+  // A workbench that took real tasks leaves more than its own folder: its
+  // task records, and the directory it was pointed at. They go with it.
+  const stamp = Date.now();
   const trash = path.join(dataRoot(), "trash");
   mkdirSync(trash, { recursive: true });
-  renameSync(directory, path.join(trash, `${id}.${Date.now()}`));
+  const tasks = releaseLiveTasks(id);
+  if (tasks) renameSync(tasks, path.join(trash, `${id}.tasks.${stamp}`));
+  if (workingDirectoryEntry(id)) clearWorkingDirectory(id);
+  renameSync(directory, path.join(trash, `${id}.${stamp}`));
   return "removed";
 }
 

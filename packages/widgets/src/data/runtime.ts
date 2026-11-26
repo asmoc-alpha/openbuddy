@@ -1,5 +1,6 @@
 import type {
   HarnessAgent,
+  HarnessMode,
   TaskRecord,
   TaskRun,
 } from "@openbuddy/core/client";
@@ -16,6 +17,12 @@ export interface WorkspaceNavigation {
 export interface WorkspaceRuntime {
   tasks: TaskRecord[];
   agents: HarnessAgent[];
+  /**
+   * "live": the tasks are real and go to an agent in `workingDirectory`.
+   * "demo": the built-in sample, which takes no new tasks.
+   */
+  mode: HarnessMode;
+  workingDirectory: string | null;
   run: TaskRun | null;
   selectedTaskId: string | null;
   navigation: WorkspaceNavigation;
@@ -25,5 +32,8 @@ export interface WorkspaceRuntime {
   approveTask(
     taskId: string,
     decision: "approve" | "request-change",
+    note?: string,
   ): Promise<void>;
+  /** Starts a task for the agent. Rejects on a demo workbench. */
+  createTask(input: { title: string; details?: string }): Promise<void>;
 }

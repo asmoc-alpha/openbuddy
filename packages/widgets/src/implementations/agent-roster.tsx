@@ -174,10 +174,14 @@ function ExternalAgentRow({
 }) {
   const health = HEALTH[agent.health];
   const parts = [
-    ...(agent.capabilities.length > 0
-      ? [`能做:${agent.capabilities.map(capabilityLabel).join("、")}`]
-      : []),
+    ...(agent.capabilities.includes("*")
+      ? ["任何任务都可以交给它"]
+      : agent.capabilities.length > 0
+        ? [`能做:${agent.capabilities.map(capabilityLabel).join("、")}`]
+        : []),
     connectorLabel(agent.connectorType),
+    // Offline, say why: the platform says what is missing.
+    ...(agent.health !== "ok" && agent.description ? [agent.description] : []),
   ];
 
   return (

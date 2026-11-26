@@ -1,5 +1,7 @@
 "use client";
 
+import { useCallback, useEffect, useRef, useState } from "react";
+
 import {
   Activity,
   Check,
@@ -11,9 +13,11 @@ import {
   X,
 } from "lucide-react";
 
-import type { RunEntry, TaskStatus } from "@openbuddy/core/client";
+import type { ApprovalRequest, RunEntry, TaskStatus } from "@openbuddy/core/client";
+import type { RefObject } from "react";
 import { Button } from "@openbuddy/ui/components/button";
 import { ScrollArea } from "@openbuddy/ui/components/scroll-area";
+import { Textarea } from "@openbuddy/ui/components/textarea";
 import { cn } from "@openbuddy/ui/lib/utils";
 
 import type { RunViewerData } from "../data/types";
@@ -28,8 +32,54 @@ import {
   artifactKindLabel,
   connectorLabel,
   riskLabel,
+  shortenHome,
+  spentLabel,
   taskTypeLabel,
 } from "../data/labels";
+import { Markdown } from "../renderer/markdown";
+
+/**
+ * Keeps the reader where the run is: at the bottom while the agent works,
+ * and at the approval once there is one. Lets go as soon as they scroll up.
+ */
+function useFollow(
+  container: RefObject<HTMLDivElement | null>,
+  taskId: string,
+  entries: number,
+) {
+  const stick = useRef(true);
+  const seen = useRef({ taskId, entries: -1 });
+
+  useEffect(() => {
+    const viewport = container.current?.querySelector<HTMLElement>(
+      '[data-slot="scroll-area-viewport"]',
+    );
+    if (!viewport) return;
+
+    const switched = seen.current.taskId !== taskId;
+    if (switched) stick.current = true;
+
+    const approval = container.current?.querySelector<HTMLElement>("[data-follow]");
+    if (approval) {
+      approval.scrollIntoView({
+        block: "nearest",
+        behavior: switched ? "auto" : "smooth",
+      });
+    } else if (switched || seen.current.entries !== entries) {
+      if (stick.current) viewport.scrollTop = viewport.scrollHeight;
+    }
+    seen.current = { taskId, entries };
+  }, [container, taskId, entries]);
+
+  const onViewportScroll = useCallback((element: HTMLElement | null) => {
+    if (element) {
+      stick.current =
+        element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+    }
+  }, []);
+
+  return onViewportScroll;
+}
 
 export interface RunViewerProps {
   follow?: boolean;
@@ -37,7 +87,7 @@ export interface RunViewerProps {
 
 const statusCopy: Record<TaskStatus, string> = {
   queued: "未分派",
-  assigned: "已分配",
+  assigned: "已安排",
   running: "运行中",
   "waiting-approval": "待审批",
   done: "完成",
@@ -45,11 +95,23 @@ const statusCopy: Record<TaskStatus, string> = {
   cancelled: "已取消",
 };
 
+/** A decision on an approval, with whatever the person said at the time. */
+type Decision = (decision: "approve" | "request-change", note: string) => void;
+
 export function RunViewerView({
   data,
   emit,
 }: WidgetViewProps<RunViewerProps, RunViewerData>) {
-  if (!data.run || !data.task) {
+  const container = useRef<HTMLDivElement>(null);
+  const task = data.task;
+  const run = data.run;
+  const onViewportScroll = useFollow(
+    container,
+    task?.id ?? "",
+    run?.entries.length ?? 0,
+  );
+
+  if (!run || !task) {
     return (
       <EmptyState
         icon={Activity}
@@ -59,13 +121,18 @@ export function RunViewerView({
     );
   }
 
-  const { task, run, agentName } = data;
+  const agentName = data.agentName;
+  // Only while the task waits can the last approval still be acted on.
+  const activeApproval =
+    run.state === "waiting-approval"
+      ? run.entries.map((entry) => entry.type).lastIndexOf("approval")
+      : -1;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={container} className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-start justify-between gap-3 border-b px-4 py-2.5">
         <div className="flex min-w-0 items-start gap-2.5">
-          {agentName ? <AgentAvatar name={agentName} size={22} /> : null}
+          {agentName ? <AgentAvatar name={agentName} external size={22} /> : null}
           <div className="min-w-0">
             <div className="truncate text-[13px] leading-5 font-semibold text-foreground">
               {task.title}
@@ -81,23 +148,24 @@ export function RunViewerView({
         </LabelPill>
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1" viewportRef={onViewportScroll}>
         <div className="space-y-2.5 p-4">
           {run.entries.length === 0 ? (
             <p className="text-[13px] text-muted-foreground">
-              Agent 还没有产生输出。
+              它还没有开始。
             </p>
           ) : (
-            run.entries.map((entry) => (
+            run.entries.map((entry, index) => (
               <RunEntryRow
                 key={entry.seq}
                 entry={entry}
-                onDecision={(decision) =>
+                active={index === activeApproval}
+                onDecision={(decision, note) =>
                   emit({
                     type: "command",
                     payload: {
                       command: "task.approve",
-                      args: { taskId: task.id, decision },
+                      args: { taskId: task.id, decision, note },
                     },
                   })
                 }
@@ -108,7 +176,7 @@ export function RunViewerView({
       </ScrollArea>
 
       <footer className="shrink-0 border-t px-4 py-1.5 text-xs text-muted-foreground">
-        统一格式的运行记录 · 模拟的 Agent 连接 · 可回放
+        运行记录 · 可回放
       </footer>
     </div>
   );
@@ -137,22 +205,108 @@ function DiffLines({ patch }: { patch: string }) {
   );
 }
 
+/**
+ * The one place a person stops an agent: what it intends to do, where, and
+ * room to say something before letting it go on — or sending it back.
+ */
+function ApprovalCard({
+  active,
+  request,
+  onDecision,
+}: {
+  active: boolean;
+  request: ApprovalRequest;
+  onDecision: Decision;
+}) {
+  const [note, setNote] = useState("");
+  const details = request.details as
+    | { directory?: unknown; model?: unknown; planInTranscript?: unknown }
+    | undefined;
+  const directory =
+    typeof details?.directory === "string" ? details.directory : null;
+  const model = typeof details?.model === "string" ? details.model : null;
+  const planInTranscript = details?.planInTranscript === true;
+
+  return (
+    <div
+      data-follow={active ? "" : undefined}
+      className="space-y-2.5 rounded-lg border bg-[color-mix(in_oklch,var(--urgent)_7%,var(--card))] p-3.5 [border-color:color-mix(in_oklch,var(--urgent)_45%,transparent)]"
+    >
+      <div className="flex items-start gap-2.5">
+        <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklch,var(--urgent)_18%,var(--card))]">
+          <ShieldAlert className="size-3 text-urgent-ink" strokeWidth={1.8} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] leading-5 font-medium text-foreground">
+            {active ? "方案等你批准" : "它当时提的方案"} ·{" "}
+            {riskLabel(request.risk)}
+          </p>
+          {active ? (
+            <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+              {planInTranscript ? "上面是它的方案。" : ""}
+              到这里它只读了、没有改。批准后它才能修改文件、执行命令
+              {directory ? `,范围是 ${shortenHome(directory)}` : ""}
+              。{model ? `它用的模型:${model}。` : ""}
+            </p>
+          ) : null}
+        </div>
+      </div>
+
+      {planInTranscript ? null : (
+        <div className="max-h-64 overflow-y-auto rounded-md bg-card/80 px-3 py-2">
+          <Markdown text={request.summary} />
+        </div>
+      )}
+
+      {active ? (
+        <>
+          <Textarea
+            value={note}
+            rows={2}
+            maxLength={4000}
+            aria-label="告诉它什么"
+            onChange={(event) => setNote(event.target.value)}
+            placeholder="有补充或不同意见,写在这里。批准时可不填;要求修改时必须写。"
+            className="bg-card/80 text-[13px]"
+          />
+
+          <div className="flex justify-end gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!note.trim()}
+              onClick={() => onDecision("request-change", note)}
+            >
+              要求修改
+            </Button>
+            <Button size="sm" onClick={() => onDecision("approve", note)}>
+              批准并执行
+            </Button>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function RunEntryRow({
   entry,
+  active,
   onDecision,
 }: {
   entry: RunEntry;
-  onDecision: (decision: "approve" | "request-change") => void;
+  active: boolean;
+  onDecision: Decision;
 }) {
   switch (entry.type) {
     case "message":
       return entry.role === "user" ? (
         <div className="flex flex-col items-end gap-1">
-          <div className="max-w-[85%] rounded-lg bg-secondary px-3 py-1.5 text-[13px] leading-relaxed">
+          <div className="max-w-[85%] whitespace-pre-wrap rounded-lg bg-secondary px-3 py-2 text-[13px] leading-relaxed">
             {entry.text}
           </div>
           <span className="text-xs text-muted-foreground">
-            {entry.at.slice(11, 19)}
+            你 · {entry.at.slice(11, 19)}
           </span>
         </div>
       ) : (
@@ -161,9 +315,7 @@ function RunEntryRow({
             <Sparkles className="size-3" />
           </span>
           <div className="min-w-0">
-            <p className="text-[13px] leading-relaxed text-foreground">
-              {entry.text}
-            </p>
+            <Markdown text={entry.text} />
             <span className="text-xs text-muted-foreground">
               {entry.at.slice(11, 19)}
             </span>
@@ -178,7 +330,7 @@ function RunEntryRow({
             <span className="font-mono">{entry.name}</span>
           </div>
           {entry.input !== undefined ? (
-            <pre className="mt-1.5 max-h-24 overflow-auto font-mono text-xs leading-relaxed text-muted-foreground">
+            <pre className="mt-1.5 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-xs leading-relaxed text-muted-foreground">
               {JSON.stringify(entry.input, null, 2)}
             </pre>
           ) : null}
@@ -198,7 +350,7 @@ function RunEntryRow({
               strokeWidth={2}
             />
           )}
-          <span className="min-w-0 break-words text-muted-foreground">
+          <span className="min-w-0 whitespace-pre-wrap break-words text-muted-foreground">
             {entry.output ?? (entry.ok ? "ok" : "失败")}
           </span>
         </div>
@@ -235,42 +387,17 @@ function RunEntryRow({
         </div>
       );
     case "approval":
-      return (
-        <div className="rounded-lg border bg-[color-mix(in_oklch,var(--urgent)_7%,var(--card))] p-3 [border-color:color-mix(in_oklch,var(--urgent)_45%,transparent)]">
-          <div className="flex items-start gap-2.5">
-            <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklch,var(--urgent)_18%,var(--card))]">
-              <ShieldAlert
-                className="size-3 text-urgent-ink"
-                strokeWidth={1.8}
-              />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[13px] leading-5 font-medium text-foreground">
-                {entry.request.summary}
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                落地前需要你批准 · {riskLabel(entry.request.risk)}
-              </p>
-            </div>
-          </div>
-          <div className="mt-2.5 flex justify-end gap-2">
-            <Button size="sm" onClick={() => onDecision("approve")}>
-              批准并写入
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => onDecision("request-change")}
-            >
-              让它改
-            </Button>
-          </div>
-        </div>
-      );
+        return (
+          <ApprovalCard
+            active={active}
+            request={entry.request}
+            onDecision={onDecision}
+          />
+        );
     case "cost":
       return (
         <div className="text-right text-xs text-muted-foreground">
-          成本 ${entry.amount} {entry.unit}
+          {spentLabel(entry.amount, entry.unit)}
         </div>
       );
     case "status":
@@ -282,7 +409,7 @@ function RunEntryRow({
       );
     case "extension":
       return (
-        <details className="rounded-lg border border-border px-3 py-2 text-xs">
+        <details className="rounded-lg border border-border p-2 text-xs">
           <summary className="cursor-pointer font-mono text-muted-foreground">
             {entry.connector}:{entry.name}
           </summary>

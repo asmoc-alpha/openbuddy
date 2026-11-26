@@ -1,9 +1,13 @@
 "use client";
 
-import { Columns3, History, Inbox } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { ArrowUp, ChevronDown, Columns3, History, Inbox } from "lucide-react";
 
 import type { TaskStatus } from "@openbuddy/core/client";
+import { Button } from "@openbuddy/ui/components/button";
+import { Input } from "@openbuddy/ui/components/input";
 import { ScrollArea } from "@openbuddy/ui/components/scroll-area";
+import { Textarea } from "@openbuddy/ui/components/textarea";
 import { cn } from "@openbuddy/ui/lib/utils";
 
 import type {
@@ -20,7 +24,7 @@ import {
   LabelPill,
   StatusGlyph,
 } from "../renderer/primitives";
-import { taskTypeLabel } from "../data/labels";
+import { shortenHome, taskTypeLabel } from "../data/labels";
 
 export interface TaskBoardProps {
   groupBy?: "agent" | "taskType";
@@ -50,18 +54,113 @@ export function TaskBoardView({
   data,
   selection,
   emit,
+  runtime,
 }: WidgetViewProps<TaskBoardProps, TaskBoardData>) {
   if (data.mode === "tasks") {
+    const live = runtime?.mode === "live";
     return (
-      <TaskInbox
-        data={data}
-        selection={selection}
-        emit={emit}
-        showHistory={props.showHistory ?? false}
-      />
+      <div className="flex h-full min-h-0 flex-col">
+        {live && runtime ? (
+          <NewTaskForm
+            workingDirectory={runtime.workingDirectory}
+            onSubmit={runtime.createTask}
+          />
+        ) : null}
+        <div className="min-h-0 flex-1">
+          <TaskInbox
+            data={data}
+            selection={selection}
+            emit={emit}
+            showHistory={(props.showHistory ?? false) || live}
+            live={live}
+          />
+        </div>
+      </div>
     );
   }
   return <DispatchBoard data={data} selection={selection} emit={emit} />;
+}
+
+/**
+ * Where a person says what needs doing. One line is enough; a second box is
+ * there for when it is not.
+ */
+function NewTaskForm({
+  workingDirectory,
+  onSubmit,
+}: {
+  workingDirectory: string | null;
+  onSubmit: (input: { title: string; details?: string }) => Promise<void>;
+}) {
+  const [title, setTitle] = useState("");
+  const [details, setDetails] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = title.trim();
+    if (!trimmed || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit(
+        details.trim() ? { title: trimmed, details: details.trim() } : { title: trimmed },
+      );
+      setTitle("");
+      setDetails("");
+      setExpanded(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={(event) => void submit(event)} className="shrink-0 space-y-2 border-b border-border p-3">
+      <div className="flex items-center gap-2">
+        <Input
+          value={title}
+          maxLength={200}
+          disabled={busy}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder={workingDirectory ? `在 ${shortenHome(workingDirectory)} 里要做什么…` : "要做什么…"}
+          aria-label="新任务"
+        />
+        <Button type="submit" size="icon-sm" aria-label="交给 Claude Code" disabled={busy || !title.trim()}>
+          <ArrowUp className="size-3.5" strokeWidth={2} />
+        </Button>
+      </div>
+      {expanded ? (
+        <Textarea
+          value={details}
+          maxLength={4000}
+          rows={3}
+          disabled={busy}
+          onChange={(event) => setDetails(event.target.value)}
+          placeholder="补充说明:涉及哪些文件、期望的结果、不要动什么…"
+          aria-label="任务说明"
+          className="text-[13px]"
+        />
+      ) : null}
+      <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+        <span className="truncate">
+          {error ? <span className="text-destructive">{error}</span> : "交给 Claude Code。它先只读调查,给出方案;经你批准后才会改文件。"}
+        </span>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => setExpanded((value) => !value)}
+          className="flex shrink-0 cursor-pointer items-center gap-1 transition-colors hover:text-foreground"
+        >
+          {expanded ? "收起说明" : "补充说明"}
+          <ChevronDown className={cn("size-3 transition-transform", expanded && "rotate-180")} strokeWidth={1.8} />
+        </button>
+      </div>
+    </form>
+  );
 }
 
 function TaskInbox({
@@ -69,21 +168,25 @@ function TaskInbox({
   selection,
   emit,
   showHistory,
+  live,
 }: {
   data: TaskBoardTasksData;
   selection: WidgetViewProps<TaskBoardProps, TaskBoardData>["selection"];
   emit: WidgetViewProps<TaskBoardProps, TaskBoardData>["emit"];
   showHistory: boolean;
+  live: boolean;
 }) {
   if (data.total === 0) {
     return (
       <EmptyState
         icon={Inbox}
-        title="任务收件箱为空"
+        title={live ? "还没有交给它任务" : "任务收件箱为空"}
         description={
-          showHistory
-            ? "Harness 还没有任务;创建任务或触发 workflow 后会出现在这里。"
-            : "运行中的任务会出现在这里。"
+          live
+            ? "在上面写一句话。它先读代码、给出方案,等你批准后才动手。"
+            : showHistory
+              ? "Harness 还没有任务;创建任务或触发 workflow 后会出现在这里。"
+              : "运行中的任务会出现在这里。"
         }
       />
     );

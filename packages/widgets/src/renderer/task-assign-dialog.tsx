@@ -108,6 +108,7 @@ export function TaskAssignDialog({
               const unsupported =
                 task !== null &&
                 agent.capabilities.length > 0 &&
+                !agent.capabilities.includes("*") &&
                 !agent.capabilities.includes(task.taskType);
               const offline = agent.health !== "ok";
               const busy = busyId !== null;

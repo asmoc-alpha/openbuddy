@@ -55,6 +55,7 @@ openbuddy/
 - **日常办公工作台**:`templates/daily-office-v1.workspace.json` 把主轴从"文件"换成"今天"——顶栏 `day-brief`(日期 + 会议/待交/待批计数 + 下一件)、左栏 `today-inbox`(等你决定 / 今天要交 / 今天的会)、主区只放"手上的这一件"(正文/大纲两个视图)、右栏是这一件要用的料与附着在正文上的助手、启动层 `daily-briefing` 每天一次的今日简报。打开 `/w/daily-office-v1` 体验;`presence.repeat` 为此新增了 `once-per-day`。
 
 - **工作台列表与防护**:首页列出本机已启用的工作台,可打开、配置、重命名、删除(移入回收站);每个工作台的切换菜单里也能找到它们和三个模板。服务默认只监听本机,并拒绝来自别的网站的写请求。
+- **接入本机的 Claude Code**:在设置里开放几个目录,给工作台挑一个工作目录,之后就可以把任务交给本机已登录的 Claude Code。它先只读调查、给出方案,人批准后才动手;见[接入本机的 Claude Code](#接入本机的-claude-code)。
 
 设计见 [docs/13-ai-workspace-generation.md](docs/13-ai-workspace-generation.md) 与 [docs/07-personalization.md](docs/07-personalization.md),路线见 [docs/06-roadmap.md](docs/06-roadmap.md)。
 
@@ -76,6 +77,7 @@ pnpm dev        # http://127.0.0.1:3000
 pnpm validate   # 校验 examples/ 与 templates/ 下全部工作台
 pnpm test       # Vitest:校验链 / 能力匹配 / 引用完整性 / 布局 / 菜单 / revision / 请求防护
 pnpm typecheck
+pnpm lint       # 整个仓库:应用、每个包、测试和脚本
 pnpm build
 ```
 
@@ -107,7 +109,7 @@ OPENBUDDY_HOST=0.0.0.0 OPENBUDDY_ALLOWED_HOSTS=192.168.1.204 pnpm dev
 | `/w/light-office-v1` | v1 空间-时间轻办公工作台(header 导航 / sidebar / overlay / splash) |
 | `/w/daily-office-v1` | 日常办公工作台:今天(header)/ 收件箱(sidebar)/ 手上的这一件 / 今日简报 |
 | `/setup?workspace=[id]` | 对已有工作台进入配置模式 |
-| `/settings` | 模型设置:配置模型、API Key 与 Base URL |
+| `/settings` | 设置:模型、API Key 与 Base URL;本机 Claude Code 的状态与允许开放的目录 |
 
 ### AI 配置室(P2)
 
@@ -206,6 +208,57 @@ PATCH  /api/workspaces/[id]       {title}
 DELETE /api/workspaces/[id]
 ```
 
+### 接入本机的 Claude Code
+
+本机装了 Claude Code 并登录之后,可以把任务交给它真的做。哪些目录可以交出去,由你决定;**在你批准之前,它只读不写**。
+
+**三步接上**
+
+1. 终端里 `claude` 能用、已登录。`/settings` 的「Agent 连接与目录」会显示检测到的状态,不对可以点「重新检测」。
+2. 在同一张卡片里把目录加进**允许开放的目录**,比如 `~/code/某个项目`。每个目录必须真实存在;整个磁盘、你的主目录、OpenBuddy 自己的数据目录不会被接受。
+3. 打开一个工作台 → 右上角「…」→「工作目录…」,从允许的目录里选一个(也可以选它下面的子目录),保存。
+
+设好之后,顶栏多出一枚写着目录的标签,这个工作台就从演示变成了「真实的」:任务面板顶部出现输入框,Agent 名单里的 Claude Code 显示「在线」。没设工作目录的工作台照旧是演示数据,不会启动任何进程。
+
+**一个任务怎么走**
+
+```
+你在输入框里写下要做什么
+  → 调查:只能读文件和搜索,把情况摸清,写出方案(改哪些文件、跑哪些命令、有什么风险)
+  → 等你批准
+       批准并执行(可以附一句说明)→ 它在这个目录里改文件、跑命令 → 完成,列出改动
+       要求修改(必须写意见)    → 回到调查,给出修订后的方案
+       取消                    → 立即结束
+```
+
+方案是它说的话,审批卡片就紧跟在下面。运行记录会跟着它走:它在干活时停在最新的输出,出了方案就滚到审批卡片。
+
+**边界**
+
+- **调查阶段是真的只读**:给它的工具只有读文件、按名字找文件、搜索,这是硬性的白名单,不是靠它自觉。项目的 hooks 全部禁用,也不加载任何 MCP。
+- **它读不到的东西**:OpenBuddy 的数据目录(里面有你的模型 Key)、`~/.ssh`、Claude Code 自己的凭据文件。
+- **执行阶段是真正有能力的,批准前请读完方案**。批准之后它能在那台机器上以你的身份运行命令。"不要 `git commit` / `git push`、不要越出工作目录、不要装全局依赖"是写给它的规则,不是沙箱。实测它是遵守的,改动都留在工作区等你看过再决定提不提交,但这靠的是模型听话。
+- **它用的是 Claude Code 自己的登录和默认模型**,和 `/settings` 里给 OpenBuddy 生成工作台配的模型是两回事;费用走你 Claude Code 那边的账户。
+- 每个工作台同时最多跑 2 个任务;调查最多 10 分钟,执行最多 30 分钟,超时按失败处理。
+- 「取消」会结束它的进程。服务重启时,正在运行的任务会被标成失败,等你批准的任务保留下来,重启后还能接着批。
+
+**数据**
+
+- 允许的目录和每个工作台的工作目录存在 `.openbuddy/agents.json`(权限 600)。
+- 每个真实工作台的任务和运行记录存在 `.openbuddy/tasks/<工作台 id>.json`,每个任务最多保留 600 条记录。删除工作台时,这个文件跟着进回收站。
+- 每次用之前都会重新核对工作目录。目录被删掉,或者从允许的目录里被移除,用到它的工作台就回到演示模式,不会再启动任何进程,直到重新选一个。
+
+```
+GET    /api/agents/settings                     → Claude Code 状态 + 允许的目录 + 各工作台的工作目录
+PUT    /api/agents/settings                     {allowedDirectories: [...]}   整份替换
+GET    /api/workspaces/[id]/directory           → 这个工作台的工作目录
+PUT    /api/workspaces/[id]/directory           {path}
+DELETE /api/workspaces/[id]/directory
+POST   /api/harness/[workspaceId]/tasks                      {title, details?}
+POST   /api/harness/[workspaceId]/tasks/[taskId]/approve     {decision:"approve"|"request-change", note?}
+POST   /api/harness/[workspaceId]/tasks/[taskId]/cancel
+```
+
 ### 个性化配置(mock 编辑器)
 
 打开任意工作台 → 顶部「更多」→「个性化设置」:
@@ -247,7 +300,8 @@ POST /api/workspaces/[id]/reset
 ```
 apps/web/              # Next.js App Router:首页(我的工作台)、画廊、/examples/[id]、/setup、/w/[id]、/settings
   src/lib/ai/          #   Claude 客户端 + 模型/凭据配置(文件 > env > 默认)
-  src/lib/harness.server.ts   # mock Harness:任务、外部 Agent、运行 transcript
+  src/lib/harness.server.ts   # 任务入口:没有工作目录的工作台走演示数据,有的交给下面的 Claude Code
+  src/lib/agents/       #   本机 Claude Code 连接器(非交互模式、逐行输出)、真实任务存储与审批、允许目录的读写
 packages/core/         # @openbuddy/core —— 零 React
   src/validation/      #   四层校验链(schema → grants → widget props → 引用)
   src/layout/          #   workspace.json → ResolvedNode 渲染树(含降级占位);手工排布:移动面板、调整分栏
@@ -255,6 +309,7 @@ packages/core/         # @openbuddy/core —— 零 React
   src/revision/        #   原子 patch、revision 历史、回滚
   src/personalization/ #   proposal / 策略 / mock 编辑器 / 模板
   src/node/            #   仅服务端:加载 schema/examples/templates、文件 revision store
+  src/connectors/      #   目录规则(归一化、是否在允许范围内)与 Agent 设置文件的解析
 packages/widgets/      # @openbuddy/widgets —— 词汇表、13 个已实现 widget(另 6 个占位)、运行视图、渲染器、可拖动的分隔线与面板拖放
 packages/ui/           # @openbuddy/ui —— shadcn 组件、头像与 Tailwind v4 主题
 schema/                # 可变层 JSON Schema(运行时唯一真相)

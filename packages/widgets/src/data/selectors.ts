@@ -298,8 +298,11 @@ export function selectTaskInboxData({
   runtime,
 }: SelectorContext): TaskBoardTasksData {
   const tasks = runtime?.tasks ?? [];
-  const showHistory = booleanProp(panel.props, "showHistory");
-  const period = stringProp(panel.props, "period") === "all" ? "all" : "today";
+  // A live workbench's tasks are the person's own record: all of them stay,
+  // whatever the sample's "today only" setting says.
+  const live = runtime?.mode === "live";
+  const showHistory = live || booleanProp(panel.props, "showHistory");
+  const period = live ? "all" : stringProp(panel.props, "period") === "all" ? "all" : "today";
 
   const names = new Map<string, string>();
   for (const agent of workspace.agents) names.set(agent.id, agent.name);

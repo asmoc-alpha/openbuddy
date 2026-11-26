@@ -2,13 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { HarnessSnapshot, TaskRun } from "@openbuddy/core/client";
+import type {
+  HarnessMode,
+  HarnessSnapshot,
+  TaskRun,
+} from "@openbuddy/core/client";
 import type { WorkspaceRuntime } from "@openbuddy/widgets";
 
 import {
   approveTaskApi,
   assignTaskApi,
   cancelTaskApi,
+  createTaskApi,
   fetchHarnessSnapshot,
   fetchTaskRun,
 } from "@/lib/harness-api.client";
@@ -42,6 +47,8 @@ export function useWorkspaceRuntime(workspaceId: string, enabled = true) {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [activePanelId, setActivePanelId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<HarnessMode>("demo");
+  const [workingDirectory, setWorkingDirectory] = useState<string | null>(null);
 
   // What we last rendered, so an identical poll response does not touch state.
   // Without this every tick re-creates `runtime`, re-runs every selector and
@@ -54,6 +61,9 @@ export function useWorkspaceRuntime(workspaceId: string, enabled = true) {
 
   const commitSnapshot = useCallback((next: HarnessSnapshot) => {
     liveRef.current = hasLiveWork(next);
+    // Which kind of workbench this is follows the snapshot, not the route.
+    setMode(next.mode ?? "demo");
+    setWorkingDirectory(next.workingDirectory ?? null);
     const key = stableKey(next);
     if (key === snapshotKey.current) return;
     snapshotKey.current = key;
@@ -178,18 +188,33 @@ export function useWorkspaceRuntime(workspaceId: string, enabled = true) {
   );
 
   const approveTask = useCallback(
-    async (taskId: string, decision: "approve" | "request-change") => {
-      await approveTaskApi(workspaceId, taskId, decision);
+    async (
+      taskId: string,
+      decision: "approve" | "request-change",
+      note = "",
+    ) => {
+      await approveTaskApi(workspaceId, taskId, decision, note);
       await loadRun(taskId);
       await refresh();
     },
     [workspaceId, loadRun, refresh],
   );
 
+  const createTask = useCallback(
+    async (input: { title: string; details?: string }) => {
+      const task = await createTaskApi(workspaceId, input);
+      setSelectedTaskId(task.id);
+      await refresh();
+    },
+    [workspaceId, refresh],
+  );
+
   const runtime: WorkspaceRuntime = useMemo(
     () => ({
       tasks: snapshot?.tasks ?? [],
       agents: snapshot?.agents ?? [],
+      mode,
+      workingDirectory,
       run,
       selectedTaskId,
       navigation: { activePanelId, navigate },
@@ -197,10 +222,14 @@ export function useWorkspaceRuntime(workspaceId: string, enabled = true) {
       assignTask,
       cancelTask,
       approveTask,
+      createTask,
     }),
     [
       snapshot,
       run,
+      mode,
+      workingDirectory,
+      createTask,
       selectedTaskId,
       activePanelId,
       navigate,

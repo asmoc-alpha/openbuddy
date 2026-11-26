@@ -109,8 +109,17 @@ export interface HarnessAgent {
   description?: string;
 }
 
+export type HarnessMode = "demo" | "live";
+
 export interface HarnessSnapshot {
   workspaceId: string;
   tasks: TaskRecord[];
   agents: HarnessAgent[];
+  /**
+   * "live" when the workbench has a working directory and its tasks go to a
+   * real agent; "demo" when it shows the built-in sample. Absent means demo.
+   */
+  mode?: HarnessMode;
+  /** Where a live workbench's tasks run. */
+  workingDirectory?: string | null;
 }

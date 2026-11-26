@@ -72,6 +72,12 @@ const CONNECTOR_LABELS: Record<string, string> = {
   external: "外部连接",
 };
 
+/** `/Users/mo/code/x` reads as `~/code/x`; anything else is left alone. */
+export function shortenHome(path: string): string {
+  const home = path.match(/^(\/Users\/[^/]+)(\/|$)/);
+  return home ? path.replace(home[1]!, "~") : path;
+}
+
 export function taskTypeLabel(taskType: string): string {
   return TASK_TYPE_LABELS[taskType] ?? taskType;
 }
@@ -102,6 +108,11 @@ export function modelLabel(model: {
 
 export function costLabel(maxCostPerTask: number): string {
   return `单个任务不超过 $${maxCostPerTask.toFixed(2)}`;
+}
+
+/** What a run has spent. Connectors report floats; nobody reads past a hundredth of a cent. */
+export function spentLabel(amount: number, unit: string): string {
+  return `成本 ${Number(amount.toFixed(4))} ${unit}`;
 }
 
 const RISK_LABELS: Record<string, string> = {

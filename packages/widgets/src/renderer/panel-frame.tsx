@@ -65,6 +65,7 @@ export function PanelContent({
       props={panel.props}
       data={data}
       selection={selection}
+      runtime={runtime}
       emit={emit}
     />
   );

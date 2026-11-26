@@ -23,6 +23,7 @@ import { workspaceThemeStyle } from "@/lib/workspace-theme";
 
 import { KernelInspector } from "./kernel-inspector";
 import { PersonalizationDialog } from "./personalization/personalization-dialog";
+import { WorkingDirectoryDialog } from "./working-directory-dialog";
 import { WorkspaceHeader } from "./workspace-header";
 import { WorkspaceShell } from "./workspace-shell";
 import type { WorkspaceLibrary } from "@/lib/instances.server";
@@ -58,13 +59,15 @@ export function WorkspaceHost({
     () => regionsUseRuntime(regions) || layoutUsesRuntime(root),
     [regions, root],
   );
-  const { runtime, error: runtimeError } = useWorkspaceRuntime(
-    workspace.id ?? id,
-    usesRuntime,
-  );
+  const {
+    runtime,
+    error: runtimeError,
+    refresh: refreshRuntime,
+  } = useWorkspaceRuntime(workspace.id ?? id, usesRuntime);
   const [selection, setSelection] = useState<EntityRef | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [personalizeOpen, setPersonalizeOpen] = useState(false);
+  const [directoryOpen, setDirectoryOpen] = useState(false);
   const layout = useLayoutResize(session, id);
 
   const handleSelect = useCallback(
@@ -87,6 +90,8 @@ export function WorkspaceHost({
         <WorkspaceHeader
           workspace={workspace}
           library={library}
+          workingDirectory={runtime.workingDirectory}
+          onOpenDirectory={() => setDirectoryOpen(true)}
           onOpenInspector={() => setInspectorOpen(true)}
           onOpenPersonalize={() => setPersonalizeOpen(true)}
         />
@@ -138,6 +143,16 @@ export function WorkspaceHost({
           onOpenChange={setPersonalizeOpen}
           session={session}
         />
+        {workspace.id ? (
+          <WorkingDirectoryDialog
+            open={directoryOpen}
+            onOpenChange={setDirectoryOpen}
+            workspaceId={workspace.id}
+            // Look again now rather than at the next poll: whether this is a
+            // live workbench just changed.
+            onChanged={() => void refreshRuntime()}
+          />
+        ) : null}
         <SelectionBridge onSelect={handleSelect} />
         <RuntimeCommandBridge runtime={runtime} />
       </div>
@@ -191,12 +206,13 @@ function RuntimeCommandBridge({ runtime }: { runtime: WorkspaceRuntime }) {
       (event: Extract<WorkspaceEvent, { type: "command" }>) => {
         if (event.payload.command !== "task.approve") return;
         const args = event.payload.args as
-          | { taskId?: unknown; decision?: unknown }
+          | { taskId?: unknown; decision?: unknown; note?: unknown }
           | undefined;
         if (typeof args?.taskId !== "string") return;
         const decision =
           args.decision === "request-change" ? "request-change" : "approve";
-        void runtime.approveTask(args.taskId, decision).catch((cause) => {
+        const note = typeof args.note === "string" ? args.note : "";
+        void runtime.approveTask(args.taskId, decision, note).catch((cause) => {
           window.alert(cause instanceof Error ? cause.message : String(cause));
         });
       },

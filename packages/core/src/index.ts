@@ -34,6 +34,9 @@ export * from "./personalization";
 export * from "./ai/config";
 export * from "./ai/diagnose";
 
+export * from "./connectors/paths";
+export * from "./connectors/settings";
+
 export * from "./setup/compose";
 export * from "./setup/diff";
 export * from "./setup/grants";

@@ -8,6 +8,7 @@ import { cn } from "@openbuddy/ui/lib/utils";
 import type { TaskProgressData } from "../data/types";
 import type { WidgetViewProps } from "../widget-types";
 import { AgentAvatar, TASK_STATUS } from "../renderer/primitives";
+import { spentLabel } from "../data/labels";
 
 export interface TaskProgressProps {
   compact?: boolean;
@@ -43,7 +44,7 @@ function describeEntry(entry: RunEntry | undefined): string {
     case "status":
       return statusCopy[entry.state];
     case "cost":
-      return `成本 ${entry.amount} ${entry.unit}`;
+      return spentLabel(entry.amount, entry.unit);
     case "extension":
       return `${entry.connector}:${entry.name}`;
   }

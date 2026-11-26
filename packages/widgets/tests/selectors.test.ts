@@ -281,11 +281,14 @@ function runtimeWith(
     agents: [externalAgent],
     run: null,
     selectedTaskId: null,
+    mode: "demo",
+    workingDirectory: null,
     navigation: { activePanelId: null, navigate: () => undefined },
     selectTask: () => undefined,
     assignTask: async () => undefined,
     cancelTask: async () => undefined,
     approveTask: async () => undefined,
+    createTask: async () => undefined,
     ...overrides,
   };
 }

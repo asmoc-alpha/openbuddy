@@ -3,6 +3,7 @@ import {
   harnessOk,
   invalidHarnessRequest,
 } from "@/lib/harness-api";
+import { detectClaudeCode } from "@/lib/agents/claude-code.server";
 import { assignTask } from "@/lib/harness.server";
 import { readJsonBody } from "@/lib/request-validation";
 
@@ -33,6 +34,7 @@ export async function POST(
     return invalidHarnessRequest("agentId 必须是非空字符串");
   }
 
+  await detectClaudeCode();
   const result = assignTask(workspaceId, taskId, agentId);
   if (!result.ok) return harnessError(result.error);
   return harnessOk({ task: result.value });

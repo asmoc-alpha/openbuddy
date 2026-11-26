@@ -32,8 +32,13 @@ export async function POST(
   if (decision !== "approve" && decision !== "request-change") {
     return invalidHarnessRequest("decision 必须是 approve 或 request-change");
   }
+  const noteField =
+    typeof body.value === "object" && body.value !== null
+      ? (body.value as { note?: unknown }).note
+      : undefined;
+  const note = typeof noteField === "string" ? noteField : "";
 
-  const result = approveTask(workspaceId, taskId, decision);
+  const result = approveTask(workspaceId, taskId, decision, note);
   if (!result.ok) return harnessError(result.error);
   return harnessOk({ task: result.value });
 }

@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import {
-  ArrowLeft,
   Check,
   CircleAlert,
   KeyRound,
@@ -98,10 +96,13 @@ const NOTE =
 export function AiSettingsForm({
   initial,
   nextPath,
+  children,
 }: {
   initial: AiSettingsView;
   /** 首次引导进入时,保存并连通后自动回到配置室。 */
   nextPath?: string;
+  /** 画在「模型与凭据」之后、只读的「配置文件」之前:能操作的卡片排在前面。 */
+  children?: ReactNode;
 }) {
   const router = useRouter();
   const [view, setView] = useState(initial);
@@ -401,6 +402,8 @@ export function AiSettingsForm({
         </div>
       </section>
 
+      {children}
+
       <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         <div className="flex h-11 shrink-0 items-center gap-3 border-b border-border px-4">
           <h2 className="text-sm font-semibold text-foreground">配置文件</h2>
@@ -445,15 +448,6 @@ export function AiSettingsForm({
         </div>
       </section>
 
-      <p>
-        <Link
-          href="/setup"
-          className="inline-flex items-center gap-1 text-xs font-medium text-secondary-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="size-3" strokeWidth={1.8} />
-          回到配置室
-        </Link>
-      </p>
     </div>
   );
 }

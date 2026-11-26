@@ -9,6 +9,22 @@ import type {
   TaskStatus,
 } from "@openbuddy/core";
 
+import {
+  approveLiveTask,
+  assignLiveTask,
+  cancelLiveTask,
+  createLiveTask,
+  isLiveWorkspace,
+  liveSnapshot,
+  liveTaskRun,
+  type HarnessError,
+  type HarnessResult,
+  type LiveTaskInput,
+} from "./agents/live-harness.server";
+import { resolveWorkingDirectory } from "./agents/settings.server";
+
+export type { HarnessError, HarnessResult };
+
 const APPROVAL_AT_MS = 6000;
 const POST_APPROVAL_DONE_MS = 2500;
 const NO_APPROVAL_DONE_MS = 9000;
@@ -327,12 +343,14 @@ function statusFor(
   }
   if (!simulation) return task.status;
   if (simulation.cancelledAt) return "cancelled";
-  if (simulation.changeRequestedAt) return "waiting-approval";
-  if (simulation.approvedAt) {
+  // An approval given after a requested change answers that change.
+  const changedAt = simulation.changeRequestedAt ?? 0;
+  if (simulation.approvedAt && simulation.approvedAt >= changedAt) {
     return now - simulation.approvedAt >= POST_APPROVAL_DONE_MS
       ? "done"
       : "running";
   }
+  if (changedAt) return "waiting-approval";
   if (simulation.approvalRequired) {
     return now - simulation.startedAt >= APPROVAL_AT_MS
       ? "waiting-approval"
@@ -366,7 +384,7 @@ interface TimelineEntry {
   entry: RunEntryBody;
 }
 
-function officePreApprovalTimeline(task: StoredTask): TimelineEntry[] {
+function officePreApprovalTimeline(): TimelineEntry[] {
   const deck = "docs/2026/季度汇报-初稿.pptx";
   return [
     {
@@ -476,7 +494,7 @@ function preApprovalTimeline(
   task: StoredTask,
   flavor: HarnessFlavor,
 ): TimelineEntry[] {
-  if (flavor === "office") return officePreApprovalTimeline(task);
+  if (flavor === "office") return officePreApprovalTimeline();
   const file =
     task.assigneeAgentId === "codex" ? "src/auth/login.tsx" : "src/auth/login.ts";
   return [
@@ -727,7 +745,13 @@ function cloneTask(task: StoredTask): TaskRecord {
   return record;
 }
 
+/**
+ * A workbench with a working directory is live: its tasks are real and go to
+ * the local Claude Code. Any other workbench shows the built-in sample.
+ */
 export function getHarnessSnapshot(workspaceId: string): HarnessSnapshot {
+  const liveDirectory = resolveWorkingDirectory(workspaceId);
+  if (liveDirectory) return liveSnapshot(workspaceId, liveDirectory);
   const harness = ensureHarness(workspaceId);
   const now = Date.now();
   const tasks = [...harness.tasks.values()].map((task) => {
@@ -755,18 +779,10 @@ export function getHarnessSnapshot(workspaceId: string): HarnessSnapshot {
     workspaceId,
     tasks,
     agents: harness.agents.map((agent) => ({ ...agent })),
+    mode: "demo",
+    workingDirectory: null,
   };
 }
-
-export interface HarnessError {
-  code: "not-found" | "invalid" | "conflict";
-  message: string;
-  status: number;
-}
-
-export type HarnessResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; error: HarnessError };
 
 function failure(code: HarnessError["code"], message: string): HarnessResult<never> {
   return {
@@ -784,6 +800,7 @@ export function getTaskRun(
   taskId: string,
   sinceSeq = 0,
 ): HarnessResult<TaskRun> {
+  if (isLiveWorkspace(workspaceId)) return liveTaskRun(workspaceId, taskId, sinceSeq);
   const harness = ensureHarness(workspaceId);
   const task = harness.tasks.get(taskId);
   if (!task) return failure("not-found", `任务 ${taskId} 不存在`);
@@ -802,6 +819,9 @@ export function assignTask(
   taskId: string,
   agentId: string,
 ): HarnessResult<TaskRecord> {
+  if (isLiveWorkspace(workspaceId)) {
+    return assignLiveTask(workspaceId, taskId, agentId);
+  }
   const harness = ensureHarness(workspaceId);
   const task = harness.tasks.get(taskId);
   if (!task) return failure("not-found", `任务 ${taskId} 不存在`);
@@ -836,6 +856,7 @@ export function cancelTask(
   workspaceId: string,
   taskId: string,
 ): HarnessResult<TaskRecord> {
+  if (isLiveWorkspace(workspaceId)) return cancelLiveTask(workspaceId, taskId);
   const harness = ensureHarness(workspaceId);
   const task = harness.tasks.get(taskId);
   if (!task) return failure("not-found", `任务 ${taskId} 不存在`);
@@ -850,11 +871,19 @@ export function cancelTask(
   return { ok: true, value: cloneTask(task) };
 }
 
+/**
+ * `note` is what the person said with their decision; only a live workbench
+ * has an agent that can be told.
+ */
 export function approveTask(
   workspaceId: string,
   taskId: string,
   decision: "approve" | "request-change",
+  note = "",
 ): HarnessResult<TaskRecord> {
+  if (isLiveWorkspace(workspaceId)) {
+    return approveLiveTask(workspaceId, taskId, decision, note);
+  }
   const harness = ensureHarness(workspaceId);
   const task = harness.tasks.get(taskId);
   if (!task) return failure("not-found", `任务 ${taskId} 不存在`);
@@ -873,4 +902,19 @@ export function approveTask(
   }
   task.updatedAt = iso(now);
   return { ok: true, value: cloneTask(task) };
+}
+
+/** Starts a task for a real agent. The sample has fixed tasks and takes none. */
+export function createTask(
+  workspaceId: string,
+  input: LiveTaskInput,
+): HarnessResult<TaskRecord> {
+  const liveDirectory = resolveWorkingDirectory(workspaceId);
+  if (!liveDirectory) {
+    return failure(
+      "conflict",
+      "这个工作台还没有设置工作目录,它的任务只是演示数据。先在右上角「更多」里设置工作目录。",
+    );
+  }
+  return createLiveTask(workspaceId, liveDirectory, input);
 }
