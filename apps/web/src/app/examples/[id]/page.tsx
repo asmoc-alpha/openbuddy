@@ -6,6 +6,7 @@ import { Button } from "@openbuddy/ui/components/button";
 import { ValidationBanner } from "@/components/validation-banner";
 import { WorkspaceHost } from "@/components/workspace-host";
 import { getWorkspaceExample, listExamples } from "@/lib/examples.server";
+import { getWorkspaceLibrary } from "@/lib/instances.server";
 
 export function generateStaticParams() {
   return listExamples().map((example) => ({ id: example.id }));
@@ -41,10 +42,7 @@ export default async function WorkspacePage({
       workspace={example.workspace}
       root={example.resolved.root}
       regions={example.resolved.regions}
-      examples={listExamples().map((item) => ({
-        id: item.id,
-        title: item.title,
-      }))}
+      library={getWorkspaceLibrary()}
     />
   );
 }

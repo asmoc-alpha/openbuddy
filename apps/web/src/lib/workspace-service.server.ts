@@ -1,4 +1,4 @@
-import { existsSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -19,6 +19,7 @@ import {
   type WorkspaceEditProposal,
 } from "@openbuddy/core";
 import {
+  INSTANCE_ID_PATTERN,
   FileRevisionStore,
   WorkspaceInstanceError,
   readInstanceMeta,
@@ -34,6 +35,7 @@ import {
   getProposal,
 } from "./proposal-cache.server";
 import {
+  dataRoot,
   getTemplateRegistry,
   getValidationContext,
   instanceDirectory,
@@ -366,6 +368,39 @@ function differsFromTemplate(
 ): boolean {
   const fresh = instantiateTemplate(template, instanceId, current.updatedAt ?? "");
   return contentOf(current) !== contentOf(fresh.workspace);
+}
+
+/** A new name, kept as a revision like any other change. */
+export function renameWorkspace(
+  id: string,
+  title: string,
+): ServiceResult<WorkspaceSnapshotPayload> {
+  const service = getWorkspaceService(id);
+  if (!service) return fail("not-found", "工作台不存在");
+  const current = service.snapshot().workspace;
+  return service.applyCandidate({ ...current, title }, "重命名工作台");
+}
+
+/**
+ * Takes an instance out of use. Its files are moved to `<dataRoot>/trash`,
+ * not erased: a workbench carries its whole history, and a slip of the
+ * pointer should not cost that.
+ */
+export function discardWorkspace(id: string): "removed" | "not-found" {
+  if (!INSTANCE_ID_PATTERN.test(id)) return "not-found";
+  const directory = instanceDirectory(id);
+  // Only a directory that holds an instance record is one; nothing else in
+  // the data directory is touched.
+  if (!readInstanceMeta(directory)) return "not-found";
+
+  const globals = (holder.__openbuddyPersonalization ??= {});
+  globals.services?.delete(id);
+  clearInstanceProposals(id);
+
+  const trash = path.join(dataRoot(), "trash");
+  mkdirSync(trash, { recursive: true });
+  renameSync(directory, path.join(trash, `${id}.${Date.now()}`));
+  return "removed";
 }
 
 interface PersonalizationGlobals {

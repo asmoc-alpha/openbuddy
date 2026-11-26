@@ -4,6 +4,7 @@ import Link from "next/link";
 import { MoreHorizontal, ScanSearch, Settings, Wand2 } from "lucide-react";
 
 import type { Workspace } from "@openbuddy/core/client";
+import type { WorkspaceLibrary } from "@/lib/instances.server";
 import { Button } from "@openbuddy/ui/components/button";
 import {
   DropdownMenu,
@@ -14,19 +15,16 @@ import {
 } from "@openbuddy/ui/components/dropdown-menu";
 
 import { ProjectIcon } from "./project-icon";
-import {
-  WorkspaceSwitcher,
-  type SwitcherExample,
-} from "./workspace-switcher";
+import { WorkspaceSwitcher, type SwitcherEntry } from "./workspace-switcher";
 
 export function WorkspaceHeader({
   workspace,
-  examples,
+  library,
   onOpenInspector,
   onOpenPersonalize,
 }: {
   workspace: Workspace;
-  examples: SwitcherExample[];
+  library: WorkspaceLibrary;
   onOpenInspector: () => void;
   onOpenPersonalize: () => void;
 }) {
@@ -37,7 +35,26 @@ export function WorkspaceHeader({
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b pr-2.5 pl-3">
       <div className="flex min-w-0 items-center gap-3">
-        <WorkspaceSwitcher examples={examples} currentId={workspace.id} />
+        <WorkspaceSwitcher
+          instances={
+            // A copy nobody has changed is listed on the home page only; it
+            // would push the workbenches people care about out of the menu.
+            library.instances
+              .filter(
+                (instance) =>
+                  instance.listed &&
+                  !(instance.pristine && instance.source.kind !== "generated"),
+              )
+              .map((instance) => ({ id: instance.id, title: instance.title }))
+          }
+          templates={
+            library.templates.map((template) => ({
+              id: template.id,
+              title: template.title,
+            })) as SwitcherEntry[]
+          }
+          currentId={workspace.id}
+        />
         <span className="h-4 w-px shrink-0 bg-border" aria-hidden />
         <div className="flex min-w-0 items-center gap-2">
           <ProjectIcon id={workspace.id ?? workspace.title} />

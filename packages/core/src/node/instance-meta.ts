@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export type InstanceOrigin = "template" | "generated";
@@ -80,4 +80,27 @@ export function synthesizeInstanceMeta(input: {
     createdAt: input.createdAt,
     headRevision: input.headRevision,
   };
+}
+
+/** An instance directory may only be called what an id may be. */
+export const INSTANCE_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
+
+export function instancesRoot(dataRoot: string): string {
+  return path.join(dataRoot, "workspaces");
+}
+
+/**
+ * Every directory under `<dataRoot>/workspaces` that could be an instance,
+ * by name. Whatever else is in there — editor droppings, a quarantined copy
+ * with a suffix on its name — is left out.
+ */
+export function listInstanceDirectories(dataRoot: string): string[] {
+  const root = instancesRoot(dataRoot);
+  if (!existsSync(root)) return [];
+  return readdirSync(root, { withFileTypes: true })
+    .filter(
+      (entry) => entry.isDirectory() && INSTANCE_ID_PATTERN.test(entry.name),
+    )
+    .map((entry) => path.join(root, entry.name))
+    .sort();
 }

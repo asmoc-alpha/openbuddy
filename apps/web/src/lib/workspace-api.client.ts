@@ -108,6 +108,26 @@ export async function rollbackWorkspace(
   return body.snapshot;
 }
 
+export async function renameWorkspace(
+  id: string,
+  title: string,
+): Promise<WorkspaceSnapshotPayload> {
+  const response = await fetch(workspaceUrl(id), {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title }),
+  });
+  const body = await parseResponse<{ snapshot: WorkspaceSnapshotPayload }>(
+    response,
+  );
+  return body.snapshot;
+}
+
+export async function deleteWorkspace(id: string): Promise<void> {
+  const response = await fetch(workspaceUrl(id), { method: "DELETE" });
+  await parseResponse<{ id: string }>(response);
+}
+
 export async function resetWorkspace(
   id: string,
 ): Promise<WorkspaceSnapshotPayload> {

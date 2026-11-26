@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { WorkspaceHost } from "@/components/workspace-host";
-import { listExamples } from "@/lib/examples.server";
+import { getWorkspaceLibrary } from "@/lib/instances.server";
 import { getWorkspaceService } from "@/lib/workspace-service.server";
 
 export const dynamic = "force-dynamic";
@@ -30,10 +30,7 @@ export default async function InstanceWorkspacePage({
       workspace={snapshot.workspace}
       root={snapshot.resolved.root}
       regions={snapshot.resolved.regions}
-      examples={listExamples().map((item) => ({
-        id: item.id,
-        title: item.title,
-      }))}
+      library={getWorkspaceLibrary()}
     />
   );
 }

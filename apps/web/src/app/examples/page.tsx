@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 
 import type { ResolvedNode, ResolvedRegions } from "@openbuddy/core";
 import { Badge } from "@openbuddy/ui/components/badge";
@@ -8,6 +8,7 @@ import { cn } from "@openbuddy/ui/lib/utils";
 
 import { ProjectIcon } from "@/components/project-icon";
 import { getWorkspaceExample, listExamples } from "@/lib/examples.server";
+import { getWorkspaceLibrary } from "@/lib/instances.server";
 
 /** A pane in the thumbnail: white if it renders, dashed if it is only held. */
 function Node({ node }: { node: ResolvedNode }) {
@@ -122,6 +123,7 @@ function LayoutThumb({
 
 export default function ExamplesPage() {
   const examples = listExamples();
+  const hasWorkbenches = getWorkspaceLibrary().instances.length > 0;
 
   return (
     <main className="app-canvas min-h-svh">
@@ -137,6 +139,14 @@ export default function ExamplesPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {hasWorkbenches ? (
+              <Button variant="ghost" asChild className="gap-1.5">
+                <Link href="/">
+                  <ArrowLeft />
+                  我的工作台
+                </Link>
+              </Button>
+            ) : null}
             <Button variant="outline" asChild>
               <Link href="/w/light-office-v1">v1 轻办公工作台</Link>
             </Button>

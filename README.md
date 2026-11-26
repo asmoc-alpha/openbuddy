@@ -54,6 +54,8 @@ openbuddy/
 - **组件协议 v1 最小运行切片**:`templates/light-office-v1.workspace.json` 使用 header/sidebar/main/overlay/splash 区域,新增 `nav-tabs`、`task-progress`、`splash-brand`,并把 `slide-editor`/`document-editor` 升级为简单编辑器。打开 `/w/light-office-v1` 可直接体验:顶栏导航切换、侧栏文档库与 Agent、任务进度浮层、启动动画。协议与合规清单见 [docs/14](docs/14-component-protocol.md)、[docs/15](docs/15-component-conformance.md);其余组件仍按旧 `WidgetManifest` 运行,完整迁移是下一步。
 - **日常办公工作台**:`templates/daily-office-v1.workspace.json` 把主轴从"文件"换成"今天"——顶栏 `day-brief`(日期 + 会议/待交/待批计数 + 下一件)、左栏 `today-inbox`(等你决定 / 今天要交 / 今天的会)、主区只放"手上的这一件"(正文/大纲两个视图)、右栏是这一件要用的料与附着在正文上的助手、启动层 `daily-briefing` 每天一次的今日简报。打开 `/w/daily-office-v1` 体验;`presence.repeat` 为此新增了 `once-per-day`。
 
+- **工作台列表与防护**:首页列出本机已启用的工作台,可打开、配置、重命名、删除(移入回收站);每个工作台的切换菜单里也能找到它们和三个模板。服务默认只监听本机,并拒绝来自别的网站的写请求。
+
 设计见 [docs/13-ai-workspace-generation.md](docs/13-ai-workspace-generation.md) 与 [docs/07-personalization.md](docs/07-personalization.md),路线见 [docs/06-roadmap.md](docs/06-roadmap.md)。
 
 ## 架构演进
@@ -97,7 +99,7 @@ OPENBUDDY_HOST=0.0.0.0 OPENBUDDY_ALLOWED_HOSTS=192.168.1.204 pnpm dev
 
 | 路径 | 作用 |
 |---|---|
-| `/` | 重定向到 `/setup` |
+| `/` | 我的工作台:本机已启用的工作台;一个都没有时跳到 `/setup` |
 | `/setup` | AI 配置室:工作方式示例 + OpenBuddy 对话 + 草稿画布 |
 | `/examples` | 三份数据示例画廊 |
 | `/examples/[id]` | 示例工作台 |
@@ -184,6 +186,26 @@ OPENBUDDY_HOST=0.0.0.0 OPENBUDDY_ALLOWED_HOSTS=192.168.1.204 pnpm dev
 
 也可以直接打开 **v1 轻办公工作台**:http://localhost:3000/w/light-office-v1 —— 顶栏导航切换幻灯片/文档/助手,侧栏是文档库与 Agent,任务运行的浮层进度和启动动画都来自 workspace 数据与 presence 规则。
 
+### 我的工作台
+
+打开 `/`(或任何工作台右上角的「OpenBuddy」菜单):
+
+- **我的工作台**:你用对话生成的,以及生成或打开后改动过的。每行写着来源(由对话生成 / 示例「X」的个人版本 / 来自模板「X」)、版本号和最近改动时间。
+- **模板**:`templates/` 下的三份,点开即实例化成 `/w/<模板 id>`。
+- **未改动过的副本**:实例化过但从未改动的模板副本,折叠在最后,可以清理。
+
+每行右侧:「配置」进入配置模式;「…」里有打开、重命名、删除。
+
+- **重命名**存成一个新的 revision(历史里记为「重命名工作台」)。
+- **删除**把实例目录移到 `.openbuddy/trash/<id>.<时间戳>`,不是直接抹掉;要找回就把它移回 `.openbuddy/workspaces/`。模板和示例本身不受影响。
+- 文件读不出来的实例会标「需要修复」,打开时走原有的修复逻辑。
+
+```
+GET    /api/workspaces            → { instances, templates, examples }
+PATCH  /api/workspaces/[id]       {title}
+DELETE /api/workspaces/[id]
+```
+
 ### 个性化配置(mock 编辑器)
 
 打开任意工作台 → 顶部「更多」→「个性化设置」:
@@ -223,7 +245,7 @@ POST /api/workspaces/[id]/reset
 ### 代码结构
 
 ```
-apps/web/              # Next.js App Router:画廊、/examples/[id]、/setup、/w/[id]、/settings
+apps/web/              # Next.js App Router:首页(我的工作台)、画廊、/examples/[id]、/setup、/w/[id]、/settings
   src/lib/ai/          #   Claude 客户端 + 模型/凭据配置(文件 > env > 默认)
   src/lib/harness.server.ts   # mock Harness:任务、外部 Agent、运行 transcript
 packages/core/         # @openbuddy/core —— 零 React

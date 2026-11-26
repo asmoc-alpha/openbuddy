@@ -25,21 +25,22 @@ import { KernelInspector } from "./kernel-inspector";
 import { PersonalizationDialog } from "./personalization/personalization-dialog";
 import { WorkspaceHeader } from "./workspace-header";
 import { WorkspaceShell } from "./workspace-shell";
-import type { SwitcherExample } from "./workspace-switcher";
+import type { WorkspaceLibrary } from "@/lib/instances.server";
 
 export function WorkspaceHost({
   id,
   workspace: seedWorkspace,
   root: seedRoot,
   regions: seedRegions,
-  examples,
+  library,
   persistLayout = false,
 }: {
   id: string;
   workspace: Workspace;
   root: ResolvedNode;
   regions?: ResolvedRegions;
-  examples: SwitcherExample[];
+  /** What the switcher offers: this machine's workbenches and the templates. */
+  library: WorkspaceLibrary;
   /**
    * Whether dragging a divider is written into the workspace. An example is
    * not anyone's to change, so there the new shares last for the visit only.
@@ -85,7 +86,7 @@ export function WorkspaceHost({
       >
         <WorkspaceHeader
           workspace={workspace}
-          examples={examples}
+          library={library}
           onOpenInspector={() => setInspectorOpen(true)}
           onOpenPersonalize={() => setPersonalizeOpen(true)}
         />
