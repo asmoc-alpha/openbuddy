@@ -45,8 +45,6 @@ const kindTone: Record<FileKind, BadgeTone> = {
   other: "neutral",
 };
 
-type Emit = WidgetViewProps<FileListProps, FileListData>["emit"];
-
 function entityOf(entry: FileEntry) {
   return {
     kind: "file" as const,

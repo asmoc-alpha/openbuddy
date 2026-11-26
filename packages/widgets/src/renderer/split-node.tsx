@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 
 import type { ResolvedNode, ResolvedSplit } from "@openbuddy/core/client";
 import { MIN_SPLIT_SHARE } from "@openbuddy/core/client";
@@ -182,13 +182,13 @@ export function SplitNodeView({
 }: SplitViewProps) {
   const row = node.direction === "row";
   const count = node.children.length;
-  const [draft, setDraft] = useState<number[] | null>(null);
-  const shares = draft ?? node.sizes;
-
-  // Once the workspace carries the shares that were asked for, the local
-  // guess has nothing left to do.
+  // The guess belongs to the shares it was drawn from: once the workspace
+  // carries others, it has nothing left to do.
   const committed = node.sizes.join(",");
-  useEffect(() => setDraft(null), [committed]);
+  const [draft, setDraft] = useState<{ from: string; sizes: number[] } | null>(
+    null,
+  );
+  const shares = draft?.from === committed ? draft.sizes : node.sizes;
 
   const commit = async (next: number[]): Promise<boolean> => {
     if (!onResize) return true;
@@ -223,7 +223,7 @@ export function SplitNodeView({
               count={count}
               row={row}
               shares={shares}
-              onChange={setDraft}
+              onChange={(sizes) => setDraft({ from: committed, sizes })}
               onCommit={commit}
             />
           ) : null}

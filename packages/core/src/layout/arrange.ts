@@ -181,7 +181,8 @@ function placeBeside(
 }
 
 function withoutSizes(split: SplitNode): SplitNode {
-  const { sizes: _stale, ...rest } = split;
+  const rest: SplitNode = { ...split };
+  delete rest.sizes;
   return rest;
 }
 

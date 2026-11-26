@@ -8,7 +8,6 @@ import {
   INSTANCE_ID_PATTERN,
   listInstanceDirectories,
   readInstanceMeta,
-  writeInstanceMeta,
 } from "@openbuddy/core/node";
 
 const created: string[] = [];

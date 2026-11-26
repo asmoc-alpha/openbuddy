@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type DragEvent, type ReactNode } from "react";
+import { useState, type DragEvent, type ReactNode } from "react";
 
 import type { DropZone } from "@openbuddy/core/client";
 import { cn } from "@openbuddy/ui/lib/utils";
@@ -53,6 +53,12 @@ export interface PanelDrop {
   zone: DropZone;
 }
 
+/** Where the panel being dragged is over this pane, and which drag that was. */
+interface Hover {
+  dragging: string;
+  zone: DropZone;
+}
+
 const ZONE_CLASS: Record<DropZone, string> = {
   left: "inset-y-[3px] left-[3px] w-1/3",
   right: "inset-y-[3px] right-[3px] w-1/3",
@@ -84,20 +90,17 @@ export function DropTarget({
   onDrop: (drop: PanelDrop) => void;
   children: ReactNode;
 }) {
-  const [zone, setZone] = useState<DropZone | null>(null);
+  const [hover, setHover] = useState<Hover | null>(null);
   const accepts = dragging !== null && dragging !== targetId;
-
   // However a drag ends — dropped, cancelled, let go outside the window —
   // nothing is being dragged any more, so nothing is lit up as a landing place.
-  useEffect(() => {
-    if (!dragging) setZone(null);
-  }, [dragging]);
+  const zone = hover?.dragging === dragging ? hover.zone : null;
 
   return (
     <div
       className="relative flex h-full min-h-0 min-w-0 flex-col"
       onDragOver={(event) => {
-        if (!accepts || !carriesPanel(event)) return;
+        if (dragging === null || !accepts || !carriesPanel(event)) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
         const landed = zoneAt(
@@ -105,8 +108,15 @@ export function DropTarget({
           event.clientY,
           event.currentTarget.getBoundingClientRect(),
         );
-        const next = landed === "center" && !groupable ? null : landed;
-        setZone((current) => (current === next ? current : next));
+        if (landed === "center" && !groupable) {
+          setHover(null);
+          return;
+        }
+        setHover((current) =>
+          current?.dragging === dragging && current.zone === landed
+            ? current
+            : { dragging, zone: landed },
+        );
       }}
       onDragLeave={(event) => {
         // Moving into a child fires this too; only a real exit clears the zone.
@@ -116,12 +126,12 @@ export function DropTarget({
         ) {
           return;
         }
-        setZone(null);
+        setHover(null);
       }}
       onDrop={(event) => {
         event.preventDefault();
         const landed = zone;
-        setZone(null);
+        setHover(null);
         const panelId = event.dataTransfer.getData(PANEL_MIME);
         if (!accepts || !landed || !panelId) return;
         onDrop({ panelId, zone: landed });
