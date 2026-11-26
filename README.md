@@ -70,12 +70,28 @@ openbuddy/
 
 ```bash
 pnpm install
-pnpm dev        # http://localhost:3000
+pnpm dev        # http://127.0.0.1:3000
 pnpm validate   # 校验 examples/ 与 templates/ 下全部工作台
-pnpm test       # Vitest:校验链 / 能力匹配 / 引用完整性 / 布局 / 菜单 / revision
+pnpm test       # Vitest:校验链 / 能力匹配 / 引用完整性 / 布局 / 菜单 / revision / 请求防护
 pnpm typecheck
 pnpm build
 ```
+
+#### 访问范围
+
+服务默认**只监听本机**(`127.0.0.1`),因为工作台里存着你的模型 Key,而它没有登录。进来的请求要先过三道检查(`apps/web/src/proxy.ts`,规则在 `apps/web/src/lib/request-guard.ts`):
+
+- **主机名必须在白名单里**:`localhost`、`127.0.0.1`、`::1`。别的域名解析到本机(DNS 重绑定)也进不来。
+- **写请求必须来自应用自己的页面**:别的网站、甚至本机的另一个端口发起的写请求都会被拒绝。
+- **JSON 接口只接受 `application/json`**:纯文本类型的请求体不解析。
+
+能连上端口的程序(比如你自己的脚本)拥有全部权限。要在局域网里用别的设备访问,需要显式打开,并把要用的地址加进白名单:
+
+```bash
+OPENBUDDY_HOST=0.0.0.0 OPENBUDDY_ALLOWED_HOSTS=192.168.1.204 pnpm dev
+```
+
+同一个网络里的任何人都能花你的额度、改你的工作台。不要直接暴露到公网。
 
 主要入口:
 

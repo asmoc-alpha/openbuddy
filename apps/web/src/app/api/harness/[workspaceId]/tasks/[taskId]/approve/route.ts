@@ -4,6 +4,7 @@ import {
   invalidHarnessRequest,
 } from "@/lib/harness-api";
 import { approveTask } from "@/lib/harness.server";
+import { readJsonBody } from "@/lib/request-validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,15 +23,11 @@ export async function POST(
     return invalidHarnessRequest("非法 workspaceId 或 taskId");
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return invalidHarnessRequest("请求体必须是 JSON");
-  }
+  const body = await readJsonBody(request);
+  if (!body.ok) return invalidHarnessRequest(body.message);
   const decision =
-    typeof body === "object" && body !== null
-      ? (body as { decision?: unknown }).decision
+    typeof body.value === "object" && body.value !== null
+      ? (body.value as { decision?: unknown }).decision
       : undefined;
   if (decision !== "approve" && decision !== "request-change") {
     return invalidHarnessRequest("decision 必须是 approve 或 request-change");

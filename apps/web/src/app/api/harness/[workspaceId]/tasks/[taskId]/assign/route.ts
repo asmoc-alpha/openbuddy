@@ -4,6 +4,7 @@ import {
   invalidHarnessRequest,
 } from "@/lib/harness-api";
 import { assignTask } from "@/lib/harness.server";
+import { readJsonBody } from "@/lib/request-validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,15 +23,11 @@ export async function POST(
     return invalidHarnessRequest("非法 workspaceId 或 taskId");
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return invalidHarnessRequest("请求体必须是 JSON");
-  }
+  const body = await readJsonBody(request);
+  if (!body.ok) return invalidHarnessRequest(body.message);
   const agentId =
-    typeof body === "object" && body !== null
-      ? (body as { agentId?: unknown }).agentId
+    typeof body.value === "object" && body.value !== null
+      ? (body.value as { agentId?: unknown }).agentId
       : undefined;
   if (typeof agentId !== "string" || agentId.length === 0) {
     return invalidHarnessRequest("agentId 必须是非空字符串");

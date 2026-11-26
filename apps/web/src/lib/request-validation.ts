@@ -1,5 +1,7 @@
 import type { ManualSettings } from "@openbuddy/core";
 
+import { isJsonContentType } from "./request-guard";
+
 export type ParseResult<T> =
   | { ok: true; value: T }
   | { ok: false; message: string };
@@ -8,19 +10,36 @@ function fail<T>(message: string): ParseResult<T> {
   return { ok: false, message };
 }
 
+/**
+ * Every route reads its body through here, so every route asks for the JSON
+ * content type before parsing.
+ */
+export async function readJsonBody(
+  request: Request,
+): Promise<ParseResult<unknown>> {
+  if (!isJsonContentType(request.headers.get("content-type"))) {
+    return fail("请求体的类型必须是 application/json");
+  }
+  try {
+    return { ok: true, value: await request.json() };
+  } catch {
+    return fail("请求体必须是合法的 JSON");
+  }
+}
+
 export async function readJsonObject(
   request: Request,
 ): Promise<ParseResult<Record<string, unknown>>> {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return fail("请求体必须是 JSON");
-  }
-  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+  const body = await readJsonBody(request);
+  if (!body.ok) return body;
+  if (
+    typeof body.value !== "object" ||
+    body.value === null ||
+    Array.isArray(body.value)
+  ) {
     return fail("请求体必须是 JSON 对象");
   }
-  return { ok: true, value: body as Record<string, unknown> };
+  return { ok: true, value: body.value as Record<string, unknown> };
 }
 
 export type ProposeBody =

@@ -7,7 +7,12 @@ const fromRoot = (relativePath: string): string =>
 
 export default defineConfig({
   test: {
-    include: ["packages/**/tests/**/*.test.ts"],
+    // The packages' logic, and the app's own pure modules (a test there must
+    // not import anything that needs a server to exist).
+    include: [
+      "packages/**/tests/**/*.test.ts",
+      "apps/web/src/**/*.test.ts",
+    ],
     environment: "node",
   },
   resolve: {
