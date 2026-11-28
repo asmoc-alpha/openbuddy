@@ -6,6 +6,7 @@ import {
   MoreHorizontal,
   ScanSearch,
   Settings,
+  Star,
   Wand2,
 } from "lucide-react";
 
@@ -28,6 +29,8 @@ export function WorkspaceHeader({
   workspace,
   library,
   workingDirectory,
+  isHome,
+  onToggleHome,
   onOpenDirectory,
   onOpenInspector,
   onOpenPersonalize,
@@ -36,6 +39,10 @@ export function WorkspaceHeader({
   library: WorkspaceLibrary;
   /** Set when this workbench hands its tasks to a real agent. */
   workingDirectory?: string | null;
+  /** Whether this workbench is the one `/` opens by default. */
+  isHome?: boolean;
+  /** Absent on examples, which nobody's homepage is. */
+  onToggleHome?: () => void;
   onOpenDirectory: () => void;
   onOpenInspector: () => void;
   onOpenPersonalize: () => void;
@@ -57,7 +64,11 @@ export function WorkspaceHeader({
                   instance.listed &&
                   !(instance.pristine && instance.source.kind !== "generated"),
               )
-              .map((instance) => ({ id: instance.id, title: instance.title }))
+              .map((instance) => ({
+                id: instance.id,
+                title: instance.title,
+                home: instance.home,
+              }))
           }
           templates={
             library.templates.map((template) => ({
@@ -110,6 +121,12 @@ export function WorkspaceHeader({
                 设置
               </Link>
             </DropdownMenuItem>
+            {onToggleHome ? (
+              <DropdownMenuItem onSelect={onToggleHome}>
+                <Star />
+                {isHome ? "取消首页" : "设为首页"}
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem onSelect={onOpenDirectory}>
               <Folder />
               工作目录…

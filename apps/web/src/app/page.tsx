@@ -1,17 +1,22 @@
 import { redirect } from "next/navigation";
 
-import { WorkspaceHome } from "@/components/home/workspace-home";
+import { WorkspaceListPage } from "@/components/home/workspace-list-page";
 import { getWorkspaceLibrary } from "@/lib/instances.server";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "我的工作台 · OpenBuddy",
+  title: "OpenBuddy",
 };
 
 export default function Home() {
   const library = getWorkspaceLibrary();
-  // With nothing on this machine yet, start where a workbench gets made.
-  if (library.instances.length === 0) redirect("/setup");
-  return <WorkspaceHome library={library} />;
+  // The one the person picked opens straight away; a broken copy falls back
+  // to the list, where it can be repaired.
+  const home = library.instances.find(
+    (instance) => instance.home && !instance.damaged,
+  );
+  if (home) redirect(`/w/${home.id}`);
+  // Nothing picked yet (or it can't open): the list is where you choose one.
+  return <WorkspaceListPage />;
 }

@@ -3,6 +3,7 @@ import { readJsonObject, validInstanceId } from "@/lib/request-validation";
 import {
   discardWorkspace,
   getWorkspaceService,
+  markWorkspaceHome,
   renameWorkspace,
 } from "@/lib/workspace-service.server";
 
@@ -36,14 +37,26 @@ export async function PATCH(
   }
   const body = await readJsonObject(request);
   if (!body.ok) return jsonError("invalid-request", body.message);
-  if (typeof body.value.title !== "string") {
-    return jsonError("invalid-request", "title 必须是字符串");
+  const value = body.value as { title?: unknown; home?: unknown };
+
+  // Two unrelated edits share this route: a new name (a revision) and the
+  // home mark (bookkeeping). Exactly one at a time.
+  if (typeof value.home === "boolean" && typeof value.title === "string") {
+    return jsonError("invalid-request", "请求体要带 title 或 home,且只带其中一个");
+  }
+  if (typeof value.home === "boolean") {
+    const marked = markWorkspaceHome(id, value.home);
+    return marked.ok ? jsonOk(marked.value) : jsonServiceError(marked);
   }
 
-  const result = renameWorkspace(id, body.value.title.trim());
-  return result.ok
-    ? jsonOk({ snapshot: result.value })
-    : jsonServiceError(result);
+  if (typeof value.title === "string") {
+    const result = renameWorkspace(id, value.title.trim());
+    return result.ok
+      ? jsonOk({ snapshot: result.value })
+      : jsonServiceError(result);
+  }
+
+  return jsonError("invalid-request", "请求体要带 title 或 home,且只带其中一个");
 }
 
 export async function DELETE(

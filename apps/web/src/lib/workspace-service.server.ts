@@ -23,6 +23,7 @@ import {
   FileRevisionStore,
   WorkspaceInstanceError,
   readInstanceMeta,
+  setInstanceHome,
   synthesizeInstanceMeta,
   writeInstanceMeta,
   type WorkspaceInstanceMeta,
@@ -384,6 +385,20 @@ export function renameWorkspace(
   if (!service) return fail("not-found", "工作台不存在");
   const current = service.snapshot().workspace;
   return service.applyCandidate({ ...current, title }, "重命名工作台");
+}
+
+/**
+ * Chooses the workbench `/` opens by default. Bookkeeping, not content: no
+ * revision is written, and the mark lives with the instance's own record.
+ */
+export function markWorkspaceHome(
+  id: string,
+  home: boolean,
+): ServiceResult<{ id: string; home: boolean }> {
+  if (!INSTANCE_ID_PATTERN.test(id)) return fail("not-found", "工作台不存在");
+  return setInstanceHome(dataRoot(), id, home) === "ok"
+    ? { ok: true, value: { id, home } }
+    : fail("not-found", "工作台不存在");
 }
 
 /**

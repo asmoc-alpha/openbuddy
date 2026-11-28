@@ -48,6 +48,8 @@ export interface InstanceSummary {
    * What merely mirrors a template or an example is not repeated here.
    */
   listed: boolean;
+  /** The workbench `/` opens by default. At most one of them carries the mark. */
+  home: boolean;
 }
 
 export interface TemplateSummary {
@@ -158,6 +160,7 @@ export function listInstances(): InstanceSummary[] {
       damaged: !workspace,
       pristine,
       listed: !pristine || !mirrorsSource,
+      home: meta.home === true,
     });
   }
 

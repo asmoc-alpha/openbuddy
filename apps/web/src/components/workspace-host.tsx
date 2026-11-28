@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 
 import type {
   EntityRef,
@@ -19,6 +20,7 @@ import {
 import { useLayoutResize } from "@/hooks/use-layout-resize";
 import { useWorkspaceRuntime } from "@/hooks/use-workspace-runtime";
 import { useWorkspaceSession } from "@/hooks/use-workspace-session";
+import { setWorkspaceHome } from "@/lib/workspace-api.client";
 import { workspaceThemeStyle } from "@/lib/workspace-theme";
 
 import { KernelInspector } from "./kernel-inspector";
@@ -68,7 +70,24 @@ export function WorkspaceHost({
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [personalizeOpen, setPersonalizeOpen] = useState(false);
   const [directoryOpen, setDirectoryOpen] = useState(false);
+  const [homeError, setHomeError] = useState<string | null>(null);
   const layout = useLayoutResize(session, id);
+  const router = useRouter();
+
+  const instanceId = workspace.id ?? id;
+  const isHome = library.instances.some(
+    (instance) => instance.id === instanceId && instance.home,
+  );
+  const toggleHome = useCallback(async () => {
+    try {
+      await setWorkspaceHome(instanceId, !isHome);
+      setHomeError(null);
+      // The mark rides on the server-rendered library; fetch it again.
+      router.refresh();
+    } catch (cause) {
+      setHomeError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }, [instanceId, isHome, router]);
 
   const handleSelect = useCallback(
     (entity: EntityRef) => {
@@ -91,10 +110,18 @@ export function WorkspaceHost({
           workspace={workspace}
           library={library}
           workingDirectory={runtime.workingDirectory}
+          isHome={isHome}
+          onToggleHome={workspace.id ? () => void toggleHome() : undefined}
           onOpenDirectory={() => setDirectoryOpen(true)}
           onOpenInspector={() => setInspectorOpen(true)}
           onOpenPersonalize={() => setPersonalizeOpen(true)}
         />
+
+        {homeError ? (
+          <div className="border-b bg-destructive/8 px-4 py-1.5 text-[13px] text-destructive">
+            首页设置没能保存:{homeError}
+          </div>
+        ) : null}
 
         {session.loadError ? (
           <div className="border-b bg-destructive/8 px-4 py-1.5 text-[13px] text-destructive">

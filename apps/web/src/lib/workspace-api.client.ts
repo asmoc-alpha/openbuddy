@@ -128,6 +128,19 @@ export async function deleteWorkspace(id: string): Promise<void> {
   await parseResponse<{ id: string }>(response);
 }
 
+/** Chooses the workbench `/` opens by default (or gives the choice up). */
+export async function setWorkspaceHome(
+  id: string,
+  home: boolean,
+): Promise<{ id: string; home: boolean }> {
+  const response = await fetch(workspaceUrl(id), {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ home }),
+  });
+  return parseResponse<{ id: string; home: boolean }>(response);
+}
+
 export async function resetWorkspace(
   id: string,
 ): Promise<WorkspaceSnapshotPayload> {

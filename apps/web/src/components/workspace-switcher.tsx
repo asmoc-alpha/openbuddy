@@ -24,6 +24,8 @@ import { ProjectIcon } from "./project-icon";
 export interface SwitcherEntry {
   id: string;
   title: string;
+  /** The workbench `/` opens by default, marked in the list. */
+  home?: boolean;
 }
 
 /** How many of a long list fit in the menu before it points at the home page. */
@@ -67,7 +69,10 @@ export function WorkspaceSwitcher({
         className="max-h-[70vh] w-72 overflow-y-auto p-1.5"
       >
         <DropdownMenuItem asChild>
-          <Link href="/" className="gap-2.5 px-2 py-1.5 font-medium">
+          <Link
+            href="/workspaces"
+            className="gap-2.5 px-2 py-1.5 font-medium"
+          >
             <Home className="text-muted-foreground" />
             我的工作台
           </Link>
@@ -85,20 +90,29 @@ export function WorkspaceSwitcher({
                 >
                   <ProjectIcon id={instance.id} size={17} />
                   <span className="truncate">{instance.title}</span>
-                  {instance.id === currentId ? (
-                    <Check
-                      className="ml-auto size-4 text-muted-foreground"
-                      strokeWidth={2}
-                      aria-label="当前"
-                    />
-                  ) : null}
+                  <span className="ml-auto flex items-center gap-1">
+                    {instance.home ? (
+                      <Home
+                        className="size-3.5 text-muted-foreground"
+                        strokeWidth={2}
+                        aria-label="默认打开"
+                      />
+                    ) : null}
+                    {instance.id === currentId ? (
+                      <Check
+                        className="size-4 text-muted-foreground"
+                        strokeWidth={2}
+                        aria-label="当前"
+                      />
+                    ) : null}
+                  </span>
                 </Link>
               </DropdownMenuItem>
             ))}
             {overflow > 0 ? (
               <DropdownMenuItem asChild>
                 <Link
-                  href="/"
+                  href="/workspaces"
                   className="gap-2.5 px-2 py-1.5 text-muted-foreground"
                 >
                   <span className="flex size-[17px] items-center justify-center" />

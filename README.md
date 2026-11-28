@@ -54,7 +54,7 @@ openbuddy/
 - **组件协议 v1 最小运行切片**:`templates/light-office-v1.workspace.json` 使用 header/sidebar/main/overlay/splash 区域,新增 `nav-tabs`、`task-progress`、`splash-brand`,并把 `slide-editor`/`document-editor` 升级为简单编辑器。打开 `/w/light-office-v1` 可直接体验:顶栏导航切换、侧栏文档库与 Agent、任务进度浮层、启动动画。协议与合规清单见 [docs/14](docs/14-component-protocol.md)、[docs/15](docs/15-component-conformance.md);其余组件仍按旧 `WidgetManifest` 运行,完整迁移是下一步。
 - **日常办公工作台**:`templates/daily-office-v1.workspace.json` 把主轴从"文件"换成"今天"——顶栏 `day-brief`(日期 + 会议/待交/待批计数 + 下一件)、左栏 `today-inbox`(等你决定 / 今天要交 / 今天的会)、主区只放"手上的这一件"(正文/大纲两个视图)、右栏是这一件要用的料与附着在正文上的助手、启动层 `daily-briefing` 每天一次的今日简报。打开 `/w/daily-office-v1` 体验;`presence.repeat` 为此新增了 `once-per-day`。
 
-- **工作台列表与防护**:首页列出本机已启用的工作台,可打开、配置、重命名、删除(移入回收站);每个工作台的切换菜单里也能找到它们和三个模板。服务默认只监听本机,并拒绝来自别的网站的写请求。
+- **工作台列表与防护**:首页列出本机已启用的工作台,可打开、配置、重命名、删除(移入回收站);可以把其中一个**设为首页**,下次打开 `/` 直接进入它(完整列表固定在 `/workspaces`);每个工作台的切换菜单里也能找到它们和三个模板。服务默认只监听本机,并拒绝来自别的网站的写请求。
 - **接入本机的 Claude Code**:在设置里开放几个目录,给工作台挑一个工作目录,之后就可以把任务交给本机已登录的 Claude Code。它先只读调查、给出方案,人批准后才动手;见[接入本机的 Claude Code](#接入本机的-claude-code)。
 
 设计见 [docs/13-ai-workspace-generation.md](docs/13-ai-workspace-generation.md) 与 [docs/07-personalization.md](docs/07-personalization.md),路线见 [docs/06-roadmap.md](docs/06-roadmap.md)。
@@ -101,7 +101,8 @@ OPENBUDDY_HOST=0.0.0.0 OPENBUDDY_ALLOWED_HOSTS=192.168.1.204 pnpm dev
 
 | 路径 | 作用 |
 |---|---|
-| `/` | 我的工作台:本机已启用的工作台;一个都没有时跳到 `/setup` |
+| `/` | 默认入口:设了首页就直接进那个工作台;没设(或它打不开)就是工作台列表,一个都没有时跳到 `/setup` |
+| `/workspaces` | 我的工作台:完整列表,不受首页影响的固定入口 |
 | `/setup` | AI 配置室:工作方式示例 + OpenBuddy 对话 + 草稿画布 |
 | `/examples` | 三份数据示例画廊 |
 | `/examples/[id]` | 示例工作台 |
@@ -196,15 +197,16 @@ OPENBUDDY_HOST=0.0.0.0 OPENBUDDY_ALLOWED_HOSTS=192.168.1.204 pnpm dev
 - **模板**:`templates/` 下的三份,点开即实例化成 `/w/<模板 id>`。
 - **未改动过的副本**:实例化过但从未改动的模板副本,折叠在最后,可以清理。
 
-每行右侧:「配置」进入配置模式;「…」里有打开、重命名、删除。
+每行右侧:「配置」进入配置模式;「…」里有打开、重命名、设为首页、删除。工作台右上角「…」菜单里也有「设为首页」。
 
 - **重命名**存成一个新的 revision(历史里记为「重命名工作台」)。
+- **设为首页**:下一次打开 `/` 直接进入它,列表行的来源前会带「首页」徽标,切换菜单里带小房子标记。同一时刻只有一个首页,设给一个就从另一个上拿走;标记记在实例自己的 `instance.json` 里,删除工作台时跟着走。设了首页之后,完整列表仍固定在 `/workspaces`(切换菜单的「我的工作台」指向这里)。
 - **删除**把实例目录移到 `.openbuddy/trash/<id>.<时间戳>`,不是直接抹掉;要找回就把它移回 `.openbuddy/workspaces/`。模板和示例本身不受影响。
-- 文件读不出来的实例会标「需要修复」,打开时走原有的修复逻辑。
+- 文件读不出来的实例会标「需要修复」,打开时走原有的修复逻辑;被设了首页的实例打不开时,`/` 回落到列表,不会卡死在重定向里。
 
 ```
-GET    /api/workspaces            → { instances, templates, examples }
-PATCH  /api/workspaces/[id]       {title}
+GET    /api/workspaces            → { instances, templates, examples }   实例带 home 标记
+PATCH  /api/workspaces/[id]       {title} 或 {home: boolean},二选一
 DELETE /api/workspaces/[id]
 ```
 

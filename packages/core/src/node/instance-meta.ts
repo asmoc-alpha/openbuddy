@@ -10,6 +10,8 @@ export interface WorkspaceInstanceMeta {
   templateVersion?: string;
   createdAt: string;
   headRevision: number;
+  /** The workbench `/` opens by default. At most one instance carries it. */
+  home?: boolean;
 }
 
 export function instanceMetaPath(directory: string): string {
@@ -46,6 +48,7 @@ export function readInstanceMeta(
         : {}),
       createdAt: meta.createdAt,
       headRevision: meta.headRevision,
+      ...(meta.home === true ? { home: true } : {}),
     };
   } catch {
     return null;
@@ -80,6 +83,38 @@ export function synthesizeInstanceMeta(input: {
     createdAt: input.createdAt,
     headRevision: input.headRevision,
   };
+}
+
+/** Every copy of a record, minus the home mark. */
+function withoutHome(meta: WorkspaceInstanceMeta): WorkspaceInstanceMeta {
+  const rest: WorkspaceInstanceMeta = { ...meta };
+  delete rest.home;
+  return rest;
+}
+
+/**
+ * Marks one workbench as the one `/` opens by default. At most one carries
+ * the mark: giving it to one takes it from whoever held it. It lives with
+ * the instance, so deleting the workbench takes the mark with it.
+ */
+export function setInstanceHome(
+  dataRoot: string,
+  id: string,
+  home: boolean,
+): "ok" | "not-found" {
+  if (!INSTANCE_ID_PATTERN.test(id)) return "not-found";
+  const directory = path.join(instancesRoot(dataRoot), id);
+  const meta = readInstanceMeta(directory);
+  if (!meta) return "not-found";
+
+  if (home) {
+    for (const other of listInstanceDirectories(dataRoot)) {
+      const otherMeta = readInstanceMeta(other);
+      if (otherMeta?.home) writeInstanceMeta(other, withoutHome(otherMeta));
+    }
+  }
+  writeInstanceMeta(directory, home ? { ...meta, home: true } : withoutHome(meta));
+  return "ok";
 }
 
 /** An instance directory may only be called what an id may be. */

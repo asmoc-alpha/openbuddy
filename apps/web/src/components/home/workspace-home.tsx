@@ -9,6 +9,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  Star,
   Trash2,
   Wand2,
 } from "lucide-react";
@@ -19,7 +20,7 @@ import type {
   TemplateSummary,
   WorkspaceLibrary,
 } from "@/lib/instances.server";
-import { deleteWorkspace, renameWorkspace } from "@/lib/workspace-api.client";
+import { deleteWorkspace, renameWorkspace, setWorkspaceHome } from "@/lib/workspace-api.client";
 import { Badge } from "@openbuddy/ui/components/badge";
 import { Button } from "@openbuddy/ui/components/button";
 import {
@@ -130,6 +131,26 @@ export function WorkspaceHome({ library }: { library: WorkspaceLibrary }) {
     }
   };
 
+  /** At most one workbench is home: setting it here takes it from the others. */
+  const setHome = async (instance: InstanceSummary, home: boolean) => {
+    try {
+      await setWorkspaceHome(instance.id, home);
+      setInstances((prev) =>
+        prev.map((item) =>
+          home
+            ? { ...item, home: item.id === instance.id }
+            : item.id === instance.id
+              ? { ...item, home: false }
+              : item,
+        ),
+      );
+      setError(null);
+      router.refresh();
+    } catch (cause) {
+      setError(`「${instance.title}」没能设为首页:${describe(cause)}`);
+    }
+  };
+
   return (
     <div className="app-canvas flex min-h-svh flex-col">
       <header className="flex h-14 shrink-0 items-center gap-2.5 border-b bg-card px-4">
@@ -183,6 +204,7 @@ export function WorkspaceHome({ library }: { library: WorkspaceLibrary }) {
                 key={instance.id}
                 instance={instance}
                 onRename={(title) => void rename(instance, title)}
+                onSetHome={(home) => void setHome(instance, home)}
                 onDelete={() => setToDelete(instance)}
               />
             ))}
@@ -213,6 +235,7 @@ export function WorkspaceHome({ library }: { library: WorkspaceLibrary }) {
                   key={instance.id}
                   instance={instance}
                   onRename={(title) => void rename(instance, title)}
+                  onSetHome={(home) => void setHome(instance, home)}
                   onDelete={() => setToDelete(instance)}
                 />
               ))}
@@ -260,10 +283,12 @@ const ROW =
 function InstanceRow({
   instance,
   onRename,
+  onSetHome,
   onDelete,
 }: {
   instance: InstanceSummary;
   onRename: (title: string) => void;
+  onSetHome: (home: boolean) => void;
   onDelete: () => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -309,6 +334,11 @@ function InstanceRow({
           </Link>
         )}
         <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+          {instance.home ? (
+            <Badge tone="accent" appearance="tinted" size="sm">
+              首页
+            </Badge>
+          ) : null}
           {instance.damaged ? (
             <Badge tone="danger" appearance="tinted" size="sm">
               需要修复
@@ -360,6 +390,10 @@ function InstanceRow({
             >
               <Pencil />
               重命名
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onSetHome(!instance.home)}>
+              <Star />
+              {instance.home ? "取消首页" : "设为首页"}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={onDelete}>
