@@ -108,6 +108,9 @@ export function SetupRoom({
 
   const changedCount = draft.changedPaths.length;
   const inConfigMode = Boolean(initial);
+  // The conversation panel joins once there is something to talk about: the
+  // empty room shows a single entry, not two places to type.
+  const chatVisible = draft.hasDraft || draft.busy;
 
   return (
     <div className="flex h-svh flex-col bg-card">
@@ -207,7 +210,13 @@ export function SetupRoom({
         </div>
       ) : null}
 
-      <main className="grid min-h-0 flex-1 divide-x divide-border lg:grid-cols-[minmax(0,1fr)_400px]">
+      <main
+        className={
+          chatVisible
+            ? "grid min-h-0 flex-1 grid-cols-1 divide-x divide-border lg:grid-cols-[minmax(0,1fr)_400px]"
+            : "grid min-h-0 flex-1"
+        }
+      >
         <div className="min-h-0">
           {draft.hasDraft && draft.workspace && draft.root ? (
             <SetupCanvas
@@ -230,13 +239,15 @@ export function SetupRoom({
           )}
         </div>
 
-        <SetupChat
-          messages={messages}
-          agents={runtime.agents}
-          busy={draft.busy}
-          disabled={false}
-          onSend={(text) => void send(text)}
-        />
+        {chatVisible ? (
+          <SetupChat
+            messages={messages}
+            agents={runtime.agents}
+            busy={draft.busy}
+            disabled={false}
+            onSend={(text) => void send(text)}
+          />
+        ) : null}
       </main>
 
       <Dialog open={diffOpen} onOpenChange={setDiffOpen}>
