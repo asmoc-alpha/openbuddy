@@ -7,24 +7,6 @@ import type { WidgetManifest } from "@openbuddy/core";
  */
 export const vocabularyStubs: readonly WidgetManifest[] = [
   {
-    name: "file-tree",
-    version: "0.1.0",
-    displayName: "文件树",
-    category: "side",
-    description: "可展开的目录树。",
-    propsSchema: {
-      type: "object",
-      properties: {
-        root: { type: "string" },
-        ignore: { type: "array", items: { type: "string" } },
-      },
-      additionalProperties: false,
-    },
-    events: ["select", "context"],
-    dataDeps: ["fs.read"],
-    implemented: false,
-  },
-  {
     name: "code-editor",
     version: "0.1.0",
     displayName: "代码编辑器",
@@ -39,40 +21,6 @@ export const vocabularyStubs: readonly WidgetManifest[] = [
     },
     events: ["select", "context", "command"],
     dataDeps: ["fs.read", "fs.write"],
-    implemented: false,
-  },
-  {
-    name: "diff-view",
-    version: "0.1.0",
-    displayName: "差异视图",
-    category: "content",
-    description: "Git diff 视图。",
-    propsSchema: {
-      type: "object",
-      properties: {
-        source: { enum: ["git", "revision"] },
-      },
-      additionalProperties: false,
-    },
-    events: ["select", "context"],
-    dataDeps: ["git.diff"],
-    implemented: false,
-  },
-  {
-    name: "terminal",
-    version: "0.1.0",
-    displayName: "终端",
-    category: "content",
-    description: "终端。",
-    propsSchema: {
-      type: "object",
-      properties: {
-        shell: { type: "string" },
-      },
-      additionalProperties: false,
-    },
-    events: ["command", "context"],
-    dataDeps: ["shell.run"],
     implemented: false,
   },
   {

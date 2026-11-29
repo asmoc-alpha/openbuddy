@@ -16,6 +16,8 @@ import {
 } from "./fixtures";
 import type {
   AgentRosterData,
+  DiffEntryView,
+  DiffViewData,
   ChatThreadData,
   DailyBriefingData,
   DayBriefData,
@@ -24,6 +26,8 @@ import type {
   FileEntry,
   FileGroup,
   FileListData,
+  FileTreeData,
+  FileTreeNode,
   InboxGroup,
   NavTabsData,
   RosterAgent,
@@ -36,6 +40,8 @@ import type {
   TaskDisplay,
   TaskGroup,
   TaskProgressData,
+  TerminalLineView,
+  TerminalViewData,
   TodayInboxData,
 } from "./types";
 
@@ -656,4 +662,138 @@ export function selectDailyBriefingData(): DailyBriefingData {
 
 export function countWorkspaceWidgets(workspace: Workspace): number {
   return walkPanels(workspace.views.root).length;
+}
+
+/** The run a panel follows: the selected one, or the latest that has one. */
+function followedRun(runtime: SelectorContext["runtime"]) {
+  const run = runtime?.run ?? null;
+  const task = run
+    ? (runtime?.tasks.find((candidate) => candidate.id === run.taskId) ?? null)
+    : null;
+  return { run, task };
+}
+
+export function selectDiffViewData({
+  panel,
+  runtime,
+}: SelectorContext): DiffViewData {
+  const source = stringProp(panel.props, "source") ?? "git";
+  const { run, task } = followedRun(runtime);
+  if (!run) {
+    return {
+      taskTitle: null,
+      diffs: [],
+      empty: true,
+      emptyReason: "选择一个执行中的任务,查看它的文件差异。",
+    };
+  }
+  const diffs: DiffEntryView[] = [];
+  for (const entry of run.entries) {
+    if (entry.type === "diff") {
+      diffs.push({ seq: entry.seq, path: entry.path, patch: entry.patch });
+    }
+  }
+  return {
+    taskTitle: task?.title ?? null,
+    diffs,
+    empty: diffs.length === 0,
+    emptyReason: `这次运行还没有${source === "revision" ? "版本" : "文件"}差异。`,
+  };
+}
+
+export function selectTerminalViewData({
+  runtime,
+}: SelectorContext): TerminalViewData {
+  const { run, task } = followedRun(runtime);
+  if (!run) {
+    return {
+      taskTitle: null,
+      lines: [],
+      empty: true,
+      emptyReason: "选择一个执行中的任务,回放它的终端输出。",
+    };
+  }
+  const lines: TerminalLineView[] = [];
+  for (const entry of run.entries) {
+    if (entry.type === "terminal") {
+      lines.push({ seq: entry.seq, stream: entry.stream, text: entry.text });
+    }
+  }
+  return {
+    taskTitle: task?.title ?? null,
+    lines,
+    empty: lines.length === 0,
+    emptyReason: "这次运行还没有终端输出。",
+  };
+}
+
+/** Substring ignore patterns, enough for "leave the archives out". */
+function ignored(path: string, patterns: string[]): boolean {
+  return patterns.some((pattern) => path.includes(pattern));
+}
+
+export function selectFileTreeData({
+  panel,
+}: SelectorContext): FileTreeData {
+  const root = stringProp(panel.props, "root") ?? "";
+  const ignore = stringArrayProp(panel.props, "ignore");
+
+  const files = fileFixtures
+    .filter((fixture) => fixture.path.startsWith(root))
+    .filter((fixture) => !ignored(fixture.path, ignore))
+    .sort((left, right) => left.path.localeCompare(right.path));
+
+  const directories = new Map<string, FileTreeNode>();
+  const nodes: FileTreeNode[] = [];
+
+  function directoryOf(path: string): FileTreeNode[] {
+    if (path === "") return nodes;
+    let node = directories.get(path);
+    if (!node) {
+      const parentPath = path.includes("/")
+        ? path.slice(0, path.lastIndexOf("/"))
+        : "";
+      const name = path.slice(path.lastIndexOf("/") + 1);
+      node = { name, path, kind: "dir", children: [] };
+      directories.set(path, node);
+      directoryOf(parentPath).push(node);
+    }
+    return node.children!;
+  }
+
+  for (const fixture of files) {
+    const parentPath = fixture.path.includes("/")
+      ? fixture.path.slice(0, fixture.path.lastIndexOf("/"))
+      : "";
+    const name = fixture.path.slice(fixture.path.lastIndexOf("/") + 1);
+    directoryOf(parentPath).push({
+      name,
+      path: fixture.path,
+      kind: "file",
+      modifiedAt: fixture.modifiedAt,
+      ...(fixture.meta ? { meta: fixture.meta } : {}),
+    });
+  }
+
+  const sortTree = (list: FileTreeNode[]): FileTreeNode[] =>
+    list
+      .map((node) =>
+        node.children
+          ? { ...node, children: sortTree(node.children) }
+          : node,
+      )
+      .sort((left, right) =>
+        left.kind === right.kind
+          ? left.name.localeCompare(right.name)
+          : left.kind === "dir"
+            ? -1
+            : 1,
+      );
+
+  return {
+    root,
+    nodes: sortTree(nodes),
+    fileCount: files.length,
+    empty: files.length === 0,
+  };
 }

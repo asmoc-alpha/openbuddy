@@ -315,6 +315,16 @@ export function composeSetupWorkspace(body: unknown): ComposeSetupResponse {
   }
 
   const operation = parseComposeOperation(body.operation);
+  // A panel added without a name reads its plugin's Chinese name, not the id.
+  if (
+    (operation.type === "add" || operation.type === "replace") &&
+    !operation.title
+  ) {
+    const manifest = widgetManifests.find(
+      (candidate) => candidate.name === operation.plugin,
+    );
+    if (manifest?.displayName) operation.title = manifest.displayName;
+  }
   const composed = composeWorkspace(current.workspace, operation);
   if (!composed.ok) {
     throw new SetupRequestError(400, "compose-failed", composed.message);

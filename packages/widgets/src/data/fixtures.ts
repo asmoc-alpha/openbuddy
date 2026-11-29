@@ -14,6 +14,37 @@ export interface FileFixture {
  */
 export const fileFixtures: readonly FileFixture[] = [
   {
+    path: "repos/main/README.md",
+    kind: "other",
+    modifiedAt: "2026-11-17T18:02:00Z",
+    meta: "运行说明",
+  },
+  {
+    path: "repos/main/src/auth/login.ts",
+    kind: "other",
+    modifiedAt: "2026-11-17T15:44:00Z",
+  },
+  {
+    path: "repos/main/src/auth/session.ts",
+    kind: "other",
+    modifiedAt: "2026-11-14T11:08:00Z",
+  },
+  {
+    path: "repos/main/src/calc.py",
+    kind: "other",
+    modifiedAt: "2026-11-16T09:30:00Z",
+  },
+  {
+    path: "repos/main/tests/test_calc.py",
+    kind: "other",
+    modifiedAt: "2026-11-16T10:12:00Z",
+  },
+  {
+    path: "repos/main/tools/release.sh",
+    kind: "other",
+    modifiedAt: "2026-11-10T09:00:00Z",
+  },
+  {
     path: "docs/2026/Q3 产品路线图.pptx",
     kind: "pptx",
     modifiedAt: "2026-11-16T09:12:00Z",

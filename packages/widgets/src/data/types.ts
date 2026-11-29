@@ -247,3 +247,49 @@ export interface DailyBriefingData {
 }
 
 export type { RunEntry };
+
+export interface DiffEntryView {
+  seq: number;
+  path: string;
+  patch: string;
+}
+
+/** What a run changed, one block per file. */
+export interface DiffViewData {
+  taskTitle: string | null;
+  diffs: DiffEntryView[];
+  empty: boolean;
+  emptyReason: string | null;
+}
+
+export interface TerminalLineView {
+  seq: number;
+  stream: "stdout" | "stderr";
+  text: string;
+}
+
+/** What a run said while working, replayed in order. */
+export interface TerminalViewData {
+  taskTitle: string | null;
+  lines: TerminalLineView[];
+  empty: boolean;
+  emptyReason: string | null;
+}
+
+export interface FileTreeNode {
+  name: string;
+  path: string;
+  kind: "dir" | "file";
+  /** Files only: when they last changed, as the data reports it. */
+  modifiedAt?: string;
+  meta?: string;
+  children?: FileTreeNode[];
+}
+
+/** The file library folded into directories. */
+export interface FileTreeData {
+  root: string;
+  nodes: FileTreeNode[];
+  fileCount: number;
+  empty: boolean;
+}

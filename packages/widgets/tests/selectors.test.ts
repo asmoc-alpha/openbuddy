@@ -20,6 +20,8 @@ import type {
 
 import {
   selectAgentRosterData,
+  selectDiffViewData,
+  selectFileTreeData,
   selectChatThreadData,
   selectDailyBriefingData,
   selectDayBriefData,
@@ -27,6 +29,7 @@ import {
   selectRunViewerData,
   selectTaskBoardData,
   selectTaskInboxData,
+  selectTerminalViewData,
   selectTodayInboxData,
 } from "../src/data/selectors";
 import type { WorkspaceRuntime } from "../src/data/runtime";
@@ -432,5 +435,97 @@ describe("selectTaskBoardData", () => {
     });
     expect(data.totalRules).toBe(0);
     expect(data.columns).toEqual([]);
+  });
+});
+describe("selectDiffViewData", () => {
+  const runWithDiffs: TaskRun = {
+    taskId: "t1",
+    agentId: "claude-code",
+    connectorType: "claude-code-cli",
+    state: "done",
+    entries: [
+      { seq: 1, at: "2026-11-18T10:00:01Z", type: "diff", path: "src/a.ts", patch: "@@ -1 +1 @@\n-a\n+b" },
+      { seq: 2, at: "2026-11-18T10:00:02Z", type: "terminal", stream: "stdout", text: "ok" },
+    ],
+    artifacts: [],
+    lastSeq: 2,
+  };
+
+  it("collects the diffs a run produced", () => {
+    const workspace = exampleWorkspace("coding");
+    const data = selectDiffViewData({
+      workspace,
+      panel: panel({}),
+      runtime: runtimeWith({
+        tasks: [task("t1", "done", "claude-code")],
+        run: runWithDiffs,
+      }),
+    });
+    expect(data.empty).toBe(false);
+    expect(data.diffs.map((diff) => diff.path)).toEqual(["src/a.ts"]);
+    expect(data.taskTitle).toBe("任务 t1");
+  });
+
+  it("explains itself when no run is selected", () => {
+    const workspace = exampleWorkspace("coding");
+    const data = selectDiffViewData({
+      workspace,
+      panel: panel({}),
+      runtime: runtimeWith(),
+    });
+    expect(data.empty).toBe(true);
+    expect(data.emptyReason).toContain("选择");
+  });
+});
+
+describe("selectTerminalViewData", () => {
+  it("replays terminal lines in order, flagging stderr", () => {
+    const workspace = exampleWorkspace("coding");
+    const data = selectTerminalViewData({
+      workspace,
+      panel: panel({}),
+      runtime: runtimeWith({
+        tasks: [task("t1", "running", "claude-code")],
+        run: {
+          taskId: "t1",
+          agentId: "claude-code",
+          connectorType: "claude-code-cli",
+          state: "running",
+          entries: [
+            { seq: 1, at: "2026-11-18T10:00:01Z", type: "terminal", stream: "stdout", text: "$ pnpm lint" },
+            { seq: 2, at: "2026-11-18T10:00:02Z", type: "terminal", stream: "stderr", text: "warn: deprecated" },
+          ],
+          artifacts: [],
+          lastSeq: 2,
+        },
+      }),
+    });
+    expect(data.lines.map((line) => line.stream)).toEqual(["stdout", "stderr"]);
+    expect(data.lines[1]?.text).toContain("deprecated");
+  });
+});
+
+describe("selectFileTreeData", () => {
+  it("folds the file library into directories under a root", () => {
+    const workspace = exampleWorkspace("light-office");
+    const data = selectFileTreeData({
+      workspace,
+      panel: panel({ root: "docs/" }),
+    });
+    expect(data.empty).toBe(false);
+    expect(data.fileCount).toBeGreaterThan(0);
+    expect(data.nodes.every((node) => node.kind === "dir")).toBe(true);
+    const year = data.nodes[0]?.children?.[0];
+    expect(year?.name).toBe("2026");
+  });
+
+  it("drops files matching an ignore pattern", () => {
+    const workspace = exampleWorkspace("light-office");
+    const all = selectFileTreeData({ workspace, panel: panel({}) });
+    const pruned = selectFileTreeData({
+      workspace,
+      panel: panel({ ignore: ["复盘"] }),
+    });
+    expect(pruned.fileCount).toBeLessThan(all.fileCount);
   });
 });

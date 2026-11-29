@@ -30,14 +30,17 @@ describe("widget manifests", () => {
       "chat-thread",
       "daily-briefing",
       "day-brief",
+      "diff-view",
       "document-editor",
       "file-list",
+      "file-tree",
       "nav-tabs",
       "run-viewer",
       "slide-editor",
       "splash-brand",
       "task-board",
       "task-progress",
+      "terminal",
       "today-inbox",
     ]);
   });

@@ -186,7 +186,7 @@ const CODE =
   "overflow-auto rounded-lg border border-border bg-muted px-3 py-2 font-mono text-xs leading-relaxed";
 
 /** A diff is read by its signs, so the signs get the colours. */
-function DiffLines({ patch }: { patch: string }) {
+export function DiffLines({ patch }: { patch: string }) {
   return (
     <pre className={cn(CODE, "text-foreground")}>
       {patch.split("\n").map((line, index) => (
