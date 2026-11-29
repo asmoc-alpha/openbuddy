@@ -35,6 +35,8 @@ export interface WidgetManifest {
   /** false = registered vocabulary entry without a renderer in this build. */
   implemented: boolean;
   description?: string;
+  /** Set on vocabulary entries an agent installed as data, rendered by one interpreter. */
+  generated?: boolean;
 
   // v1 spatial-temporal surface fields (optional during migration).
   protocolVersion?: "1.0";

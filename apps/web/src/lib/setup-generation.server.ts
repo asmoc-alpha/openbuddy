@@ -23,7 +23,8 @@ import { widgetManifests } from "@openbuddy/widgets/manifests";
 import { ClaudePlanModel } from "./ai/plan-model.server";
 import { releaseAiSlot, tryAcquireAiSlot } from "./ai/guard.server";
 import { HARNESS_AGENT_IDS } from "./harness.server";
-import { getValidationContext } from "./templates.server";
+import { generatedWidgetManifests } from "./widgets/generated.server";
+import { dataRoot, getValidationContext } from "./templates.server";
 import { getWorkspaceService } from "./workspace-service.server";
 
 export class SetupRequestError extends Error {
@@ -170,7 +171,12 @@ export async function generateSetupWorkspace(
 
 export function setupCatalog() {
   return {
-    plugins: [...widgetManifests]
+    plugins: [
+      ...widgetManifests,
+      // Agent-installed widgets are part of the vocabulary the generator and
+      // the picker can assemble with.
+      ...generatedWidgetManifests(dataRoot()),
+    ]
       .sort(
         (left, right) =>
           Number(right.implemented) - Number(left.implemented) ||
@@ -320,7 +326,7 @@ export function composeSetupWorkspace(body: unknown): ComposeSetupResponse {
     (operation.type === "add" || operation.type === "replace") &&
     !operation.title
   ) {
-    const manifest = widgetManifests.find(
+    const manifest = [...widgetManifests, ...generatedWidgetManifests(dataRoot())].find(
       (candidate) => candidate.name === operation.plugin,
     );
     if (manifest?.displayName) operation.title = manifest.displayName;

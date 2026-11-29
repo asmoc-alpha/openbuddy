@@ -132,7 +132,7 @@ describe("selectFileListData", () => {
     const workspace = exampleWorkspace("light-office");
     const data = selectFileListData({
       workspace,
-      panel: panel({ source: "repos/" }),
+      panel: panel({ source: "archive/2024/" }),
     });
     expect(data.empty).toBe(true);
   });

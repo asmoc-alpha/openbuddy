@@ -2,6 +2,7 @@ import { statSync } from "node:fs";
 
 import {
   TemplateRegistry,
+  createWidgetRegistry,
   validateWorkspace,
   type TemplateManifest,
   type ValidationContext,
@@ -12,11 +13,17 @@ import {
   loadWorkspaceSchema,
   loadWorkspaceTemplates,
 } from "@openbuddy/core/node";
-import { widgetRegistry } from "@openbuddy/widgets/manifests";
+import { widgetManifests } from "@openbuddy/widgets/manifests";
+
+import {
+  generatedWidgetsStamp,
+  generatedWidgetManifests,
+} from "./widgets/generated.server";
 
 let registry: TemplateRegistry | null = null;
 let registryStamp = "";
 let context: ValidationContext | null = null;
+let contextStamp = "";
 
 /** What the sources last looked like on disk. */
 function stampOf(root: string): string {
@@ -30,12 +37,18 @@ function stampOf(root: string): string {
 }
 
 export function getValidationContext(): ValidationContext {
-  if (!context) {
-    const root = findRepoRoot();
+  // Installed agent widgets join the vocabulary as data: the stamp keeps a
+  // long-lived process from serving a stale registry after an install.
+  const stamp = `${stampOf(findRepoRoot())}#${generatedWidgetsStamp(dataRoot())}`;
+  if (!context || stamp !== contextStamp) {
     context = {
-      schema: loadWorkspaceSchema(root),
-      registry: widgetRegistry,
+      schema: loadWorkspaceSchema(findRepoRoot()),
+      registry: createWidgetRegistry([
+        ...widgetManifests,
+        ...generatedWidgetManifests(dataRoot()),
+      ]),
     };
+    contextStamp = stamp;
   }
   return context;
 }

@@ -18,6 +18,11 @@ import type { WorkspaceRuntime } from "../data/runtime";
 import { widgetImplementations } from "../implementations";
 import { WidgetPlaceholder } from "../implementations/widget-placeholder";
 import { useEventBus } from "./event-bus-provider";
+import {
+  findGeneratedSpec,
+  GeneratedWidgetView,
+  useGeneratedSpecs,
+} from "./generated";
 
 const statusCopy = {
   ready: null,
@@ -47,6 +52,7 @@ export function PanelContent({
   );
 
   const implementation = widgetImplementations[panel.widget];
+  const generatedSpec = findGeneratedSpec(useGeneratedSpecs(), panel.widget);
   const data = useMemo(
     () =>
       implementation
@@ -54,6 +60,18 @@ export function PanelContent({
         : null,
     [implementation, workspace, panel, runtime],
   );
+
+  if (!implementation && generatedSpec) {
+    // An agent-installed widget: data, rendered by the one interpreter.
+    return (
+      <GeneratedWidgetView
+        spec={generatedSpec}
+        props={panel.props}
+        runtime={runtime}
+        emit={emit}
+      />
+    );
+  }
 
   if (!implementation || panel.status !== "ready") {
     return <WidgetPlaceholder panel={panel} />;

@@ -21,6 +21,8 @@ import { useLayoutResize } from "@/hooks/use-layout-resize";
 import { useWorkspaceRuntime } from "@/hooks/use-workspace-runtime";
 import { useWorkspaceSession } from "@/hooks/use-workspace-session";
 import { setWorkspaceHome } from "@/lib/workspace-api.client";
+import { GeneratedSpecsProvider } from "@openbuddy/widgets";
+import type { GeneratedWidgetSpec } from "@openbuddy/core/client";
 import { workspaceThemeStyle } from "@/lib/workspace-theme";
 
 import { KernelInspector } from "./kernel-inspector";
@@ -36,6 +38,8 @@ export function WorkspaceHost({
   root: seedRoot,
   regions: seedRegions,
   library,
+  /** Agent-installed widget specs: data, rendered by one interpreter. */
+  generatedSpecs = [],
   persistLayout = false,
 }: {
   id: string;
@@ -44,6 +48,7 @@ export function WorkspaceHost({
   regions?: ResolvedRegions;
   /** What the switcher offers: this machine's workbenches and the templates. */
   library: WorkspaceLibrary;
+  generatedSpecs?: GeneratedWidgetSpec[];
   /**
    * Whether dragging a divider is written into the workspace. An example is
    * not anyone's to change, so there the new shares last for the visit only.
@@ -100,6 +105,7 @@ export function WorkspaceHost({
   );
 
   return (
+    <GeneratedSpecsProvider specs={generatedSpecs}>
     <EventBusProvider>
       <div
         style={workspaceThemeStyle(workspace.settings)}
@@ -184,6 +190,7 @@ export function WorkspaceHost({
         <RuntimeCommandBridge runtime={runtime} />
       </div>
     </EventBusProvider>
+    </GeneratedSpecsProvider>
   );
 }
 

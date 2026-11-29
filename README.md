@@ -57,6 +57,8 @@ openbuddy/
 - **工作台列表与防护**:首页列出本机已启用的工作台,可打开、配置、重命名、删除(移入回收站);可以把其中一个**设为首页**,下次打开 `/` 直接进入它(完整列表固定在 `/workspaces`);每个工作台的切换菜单里也能找到它们和三个模板。服务默认只监听本机,并拒绝来自别的网站的写请求。
 - **接入本机的 Claude Code**:在设置里开放几个目录,给工作台挑一个工作目录,之后就可以把任务交给本机已登录的 Claude Code。它先只读调查、给出方案,人批准后才动手;见[接入本机的 Claude Code](#接入本机的-claude-code)。
 
+- **组件:默认实现 + Agent 动态生成**:词汇表里 `diff-view` / `terminal` / `file-tree` 有了默认实现(读运行记录的真实差异与终端输出);没有的面板可以在配置画布的「添加面板 → AI 生成面板」里一句话让模型生成——生成的是**组件规格(数据)**,不是代码,人看过预览才安装,安装即进入词汇表,所有工作台可用。详见[Agent 生成的面板](#agent-生成的面板)。
+
 设计见 [docs/13-ai-workspace-generation.md](docs/13-ai-workspace-generation.md) 与 [docs/07-personalization.md](docs/07-personalization.md),路线见 [docs/06-roadmap.md](docs/06-roadmap.md)。
 
 ## 架构演进
@@ -297,6 +299,36 @@ POST /api/workspaces/[id]/reset
 
 日常办公工作台因此可以做到:"今天"是一条带 `现在` 刻度的时间脊线,收件箱每行带类型与时间语义,幻灯片是 16:9 画布 + 讲者备注,助手是附着在当前对象上的对话。
 
+### Agent 生成的面板
+
+配置画布 →「添加面板」→ 底部「**AI 生成面板**」:一句话描述(比如"做一个发布检查单,把待审批的任务列出来"),模型产出一份组件规格,预览确认后安装。
+
+**它不是代码**。规格只有四种原语,由一个固定渲染器解释,运行时零 LLM:
+
+- 数据源:`tasks`(按状态、类型过滤,限量)或 `agents`(Agent 名单);
+- 呈现:`list`(行列表)或 `stats`(计数块,按状态/类型分组)。
+
+```json
+{
+  "id": "gen-today-delivery",
+  "title": "今日交付",
+  "description": "运行中和待审批的任务",
+  "source": { "kind": "tasks", "status": ["running", "waiting-approval"], "limit": 8 },
+  "view": { "type": "list" }
+}
+```
+
+- 规格存于 `.openbuddy/widgets/<id>.json`;安装前服务端会重新校验(id 必须以 `gen-` 开头,不会与内置插件冲突),渲染前校验链也认得它。模型输出不合规格会带着问题重试,最多三次。
+- 安装即生效,无需重启;删除(DELETE `/api/widgets/[id]`)后引用它的面板回落为占位。
+- 想要规格表达不了的东西(真正的编辑器、视频播放),那是注册表里下一个手写实现的活,不是让模型现场写代码。
+
+```
+POST   /api/widgets/generate   {intent}          → 生成一份规格(供预览,不安装)
+GET    /api/widgets            → 已安装的规格
+POST   /api/widgets            {spec}            → 安装(重新校验)
+DELETE /api/widgets/[id]
+```
+
 ### 代码结构
 
 ```
@@ -304,6 +336,7 @@ apps/web/              # Next.js App Router:首页(我的工作台)、画廊、/
   src/lib/ai/          #   Claude 客户端 + 模型/凭据配置(文件 > env > 默认)
   src/lib/harness.server.ts   # 任务入口:没有工作目录的工作台走演示数据,有的交给下面的 Claude Code
   src/lib/agents/       #   本机 Claude Code 连接器(非交互模式、逐行输出)、真实任务存储与审批、允许目录的读写
+  src/lib/widgets/      #   Agent 生成面板的存储(<dataRoot>/widgets/)与规格生成(模型 + 校验 + 修复循环)
 packages/core/         # @openbuddy/core —— 零 React
   src/validation/      #   四层校验链(schema → grants → widget props → 引用)
   src/layout/          #   workspace.json → ResolvedNode 渲染树(含降级占位);手工排布:移动面板、调整分栏
@@ -312,7 +345,7 @@ packages/core/         # @openbuddy/core —— 零 React
   src/personalization/ #   proposal / 策略 / mock 编辑器 / 模板
   src/node/            #   仅服务端:加载 schema/examples/templates、文件 revision store
   src/connectors/      #   目录规则(归一化、是否在允许范围内)与 Agent 设置文件的解析
-packages/widgets/      # @openbuddy/widgets —— 词汇表、13 个已实现 widget(另 6 个占位)、运行视图、渲染器、可拖动的分隔线与面板拖放
+packages/widgets/      # @openbuddy/widgets —— 词汇表、17 个已实现 widget(另 3 个占位)与 Agent 面板的解释器、运行视图、渲染器、可拖动的分隔线与面板拖放
 packages/ui/           # @openbuddy/ui —— shadcn 组件、头像与 Tailwind v4 主题
 schema/                # 可变层 JSON Schema(运行时唯一真相)
 examples/              # 同一 schema 下的三份领域数据

@@ -29,6 +29,8 @@ import { PatchDiff } from "@/components/personalization/patch-diff";
 import { BrandMark } from "@/components/brand-mark";
 
 import { SetupCanvas } from "./setup-canvas";
+import type { GeneratedWidgetSpec } from "@openbuddy/core/client";
+
 import { SetupChat, type SetupChatMessage } from "./setup-chat";
 import { SetupEntry } from "./setup-entry";
 import { useSetupDraft, type SetupInitial } from "./use-setup-draft";
@@ -50,10 +52,13 @@ export function SetupRoom({
   catalog,
   initial,
   aiConfigured = true,
+  generatedSpecs = [],
 }: {
   catalog: SetupCatalogPlugin[];
   initial: SetupInitial | null;
   aiConfigured?: boolean;
+  /** Agent-installed widget specs, usable in the draft and the picker. */
+  generatedSpecs?: GeneratedWidgetSpec[];
 }) {
   const router = useRouter();
   const draft = useSetupDraft(initial);
@@ -229,6 +234,8 @@ export function SetupRoom({
               busy={draft.busy}
               warnings={draft.warnings}
               onCompose={draft.compose}
+              generatedSpecs={generatedSpecs}
+              aiConfigured={aiConfigured}
             />
           ) : draft.busy ? (
             <BuildingDraft />

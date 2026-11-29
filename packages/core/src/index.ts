@@ -8,6 +8,7 @@ export * from "./types/personalization";
 export * from "./types/harness";
 export * from "./types/plan";
 export * from "./types/surfaces";
+export * from "./generated-widget";
 
 export * from "./validation/ajv";
 export * from "./validation/capability";

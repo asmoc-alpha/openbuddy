@@ -5,6 +5,7 @@ export * from "./data/runtime";
 export * from "./data/selectors";
 
 export * from "./renderer/event-bus-provider";
+export * from "./renderer/generated";
 export * from "./renderer/panel-frame";
 export * from "./renderer/primitives";
 export * from "./renderer/workspace-renderer";

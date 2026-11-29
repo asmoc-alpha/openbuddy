@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { MoreHorizontal, Plus, Puzzle } from "lucide-react";
+import { MoreHorizontal, Plus, Puzzle, Sparkles } from "lucide-react";
 
 import type {
   ComposeOperation,
@@ -38,6 +38,10 @@ import {
 
 import type { SetupCatalogPlugin, SetupWarning } from "@/lib/setup-api.client";
 
+import type { GeneratedWidgetSpec } from "@openbuddy/core/client";
+import { GeneratedSpecsProvider } from "@openbuddy/widgets";
+
+import { GenerateWidgetDialog } from "./generate-widget-dialog";
 import type { DraftActionResult } from "./use-setup-draft";
 
 export function SetupCanvas({
@@ -50,6 +54,8 @@ export function SetupCanvas({
   busy,
   warnings,
   onCompose,
+  generatedSpecs = [],
+  aiConfigured = true,
 }: {
   workspace: Workspace;
   root: ResolvedNode;
@@ -60,6 +66,9 @@ export function SetupCanvas({
   busy: boolean;
   warnings: SetupWarning[];
   onCompose: (operation: ComposeOperation) => Promise<DraftActionResult>;
+  /** Agent-installed widget specs, renderable in the preview. */
+  generatedSpecs?: GeneratedWidgetSpec[];
+  aiConfigured?: boolean;
 }) {
   const [picker, setPicker] = useState<
     { mode: "add" } | { mode: "replace"; panel: ResolvedPanel } | null
@@ -125,6 +134,7 @@ export function SetupCanvas({
       ) : null}
 
       <div className="relative min-h-0 flex-1">
+        <GeneratedSpecsProvider specs={generatedSpecs}>
         <EventBusProvider>
           <PreviewBridge runtime={runtime} onSelect={onSelect} />
           <WorkspaceRenderer
@@ -138,6 +148,7 @@ export function SetupCanvas({
             onDraggingChange={setDragging}
           />
         </EventBusProvider>
+        </GeneratedSpecsProvider>
         {busy ? (
           <div className="pointer-events-none absolute inset-0 z-20 bg-card/60" />
         ) : null}
@@ -151,6 +162,7 @@ export function SetupCanvas({
         }
         catalog={catalog}
         busy={busy}
+        aiConfigured={aiConfigured}
         onOpenChange={(open) => {
           if (!open) setPicker(null);
         }}
@@ -232,6 +244,7 @@ function PluginPickerDialog({
   targetPanelId,
   catalog,
   busy,
+  aiConfigured,
   onOpenChange,
   onChoose,
 }: {
@@ -240,10 +253,12 @@ function PluginPickerDialog({
   targetPanelId?: string;
   catalog: SetupCatalogPlugin[];
   busy: boolean;
+  aiConfigured?: boolean;
   onOpenChange: (open: boolean) => void;
   onChoose: (plugin: string) => Promise<DraftActionResult>;
 }) {
   const [picking, setPicking] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const implemented = catalog.filter((plugin) => plugin.implemented);
@@ -297,6 +312,34 @@ function PluginPickerDialog({
             ) : null}
           </div>
         </ScrollArea>
+
+        <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+          <span className="text-xs text-muted-foreground">
+            没有合适的?描述一句话,让 AI 长一个出来。
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy || picking !== null}
+            onClick={() => setGenerating(true)}
+          >
+            <Sparkles />
+            AI 生成面板
+          </Button>
+        </div>
+
+        <GenerateWidgetDialog
+          open={generating}
+          aiConfigured={aiConfigured ?? true}
+          busy={busy}
+          onOpenChange={setGenerating}
+          onInstalled={async (specId) => {
+            // The spec is in the vocabulary now; add its panel the same way
+            // a picked plugin would be added.
+            onOpenChange(false);
+            await choose(specId);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

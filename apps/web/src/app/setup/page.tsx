@@ -4,6 +4,8 @@ import { FirstRunSetup } from "@/components/setup/first-run-setup";
 import { SetupRoom } from "@/components/setup/setup-room";
 import { getAiSettingsView } from "@/lib/ai/config.server";
 import { setupCatalog } from "@/lib/setup-generation.server";
+import { dataRoot } from "@/lib/templates.server";
+import { listGeneratedWidgets } from "@/lib/widgets/generated.server";
 import { getWorkspaceService } from "@/lib/workspace-service.server";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +50,7 @@ export default async function SetupPage({
       catalog={catalog}
       initial={initial}
       aiConfigured={ai.configured}
+      generatedSpecs={listGeneratedWidgets(dataRoot())}
     />
   );
 }
