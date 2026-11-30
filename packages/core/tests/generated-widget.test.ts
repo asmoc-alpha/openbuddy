@@ -103,3 +103,73 @@ describe("parseGeneratedWidget", () => {
     expect(parseGeneratedWidget(null).ok).toBe(false);
   });
 });
+
+describe("parseGeneratedWidget: extended sources and views", () => {
+  it("accepts a files source with root and limit", () => {
+    const parsed = parseGeneratedWidget({
+      ...valid,
+      id: "gen-doc-shelf",
+      source: { kind: "files", root: "docs/", limit: 20 },
+      view: { type: "table" },
+    });
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.spec.source).toEqual({ kind: "files", root: "docs/", limit: 20 });
+    }
+  });
+
+  it("accepts a runs source filtered by entry type", () => {
+    const parsed = parseGeneratedWidget({
+      ...valid,
+      id: "gen-changelog",
+      source: { kind: "runs", entry: "diff", limit: 30 },
+      view: { type: "table" },
+    });
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.spec.source).toEqual({ kind: "runs", entry: "diff", limit: 30 });
+    }
+  });
+
+  it("restricts run entry types", () => {
+    const parsed = parseGeneratedWidget({
+      ...valid,
+      source: { kind: "runs", entry: "video" },
+    });
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(parsed.issues.join(";")).toContain("diff");
+  });
+
+  it("takes a text view with a template, bounded", () => {
+    const ok = parseGeneratedWidget({
+      ...valid,
+      view: { type: "text", template: "共 {{count}} 个任务待处理,最新:{{latest}}" },
+    });
+    expect(ok.ok).toBe(true);
+
+    const empty = parseGeneratedWidget({
+      ...valid,
+      view: { type: "text", template: "   " },
+    });
+    expect(empty.ok).toBe(false);
+
+    const tooLong = parseGeneratedWidget({
+      ...valid,
+      view: { type: "text", template: "长".repeat(601) },
+    });
+    expect(tooLong.ok).toBe(false);
+  });
+
+  it("allows stats only over tasks", () => {
+    const files = parseGeneratedWidget({
+      ...valid,
+      source: { kind: "files" },
+      view: { type: "stats" },
+    });
+    expect(files.ok).toBe(false);
+    if (!files.ok) expect(files.issues.join(";")).toContain("stats");
+
+    const tasks = parseGeneratedWidget({ ...valid, view: { type: "stats" } });
+    expect(tasks.ok).toBe(true);
+  });
+});

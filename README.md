@@ -305,8 +305,8 @@ POST /api/workspaces/[id]/reset
 
 **它不是代码**。规格只有四种原语,由一个固定渲染器解释,运行时零 LLM:
 
-- 数据源:`tasks`(按状态、类型过滤,限量)或 `agents`(Agent 名单);
-- 呈现:`list`(行列表)或 `stats`(计数块,按状态/类型分组)。
+- 数据源:`tasks`(按状态、类型过滤)、`agents`(Agent 名单)、`files`(文件库,可限定目录)、`runs`(当前任务运行产生的差异/终端输出);
+- 呈现:`list`(行列表)、`stats`(计数块,仅 tasks)、`table`(表格)、`text`(文字模板,支持 {{count}} / {{latest}} / {{byStatus}} 占位)。
 
 ```json
 {

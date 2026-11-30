@@ -18,6 +18,12 @@ import { Textarea } from "@openbuddy/ui/components/textarea";
 /** What a source means, in the reader's words. */
 function describeSource(spec: GeneratedWidgetSpec): string {
   if (spec.source.kind === "agents") return "工作台里的 Agent 名单";
+  if (spec.source.kind === "files") {
+    return `文件库${spec.source.root ? `(目录 ${spec.source.root})` : ""}${spec.source.limit ? ` · 最多 ${spec.source.limit} 个` : ""}`;
+  }
+  if (spec.source.kind === "runs") {
+    return `当前任务的${spec.source.entry === "diff" ? "文件差异" : spec.source.entry === "terminal" ? "终端输出" : "差异与终端输出"}`;
+  }
   const parts: string[] = [];
   if (spec.source.status?.length) parts.push(`状态:${spec.source.status.join("、")}`);
   if (spec.source.taskType) parts.push(`类型:${spec.source.taskType}`);
@@ -27,6 +33,8 @@ function describeSource(spec: GeneratedWidgetSpec): string {
 
 function describeView(spec: GeneratedWidgetSpec): string {
   if (spec.view.type === "list") return "行列表";
+  if (spec.view.type === "table") return "表格";
+  if (spec.view.type === "text") return "文字模板(支持 {{count}} / {{latest}} / {{byStatus}})";
   return `计数块${spec.view.groupBy ? `(按${spec.view.groupBy === "status" ? "状态" : "任务类型"})` : "(按状态)"}`;
 }
 

@@ -47,12 +47,27 @@ const generatedWidgetSchema = z.object({
       limit: z.number().int().min(1).max(50).optional(),
     }),
     z.object({ kind: z.literal("agents") }),
+    z.object({
+      kind: z.literal("files"),
+      root: z.string().max(80).optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    }),
+    z.object({
+      kind: z.literal("runs"),
+      entry: z.enum(["diff", "terminal"]).optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    }),
   ]),
   view: z.discriminatedUnion("type", [
     z.object({ type: z.literal("list") }),
     z.object({
       type: z.literal("stats"),
       groupBy: z.enum(["status", "taskType"]).optional(),
+    }),
+    z.object({ type: z.literal("table") }),
+    z.object({
+      type: z.literal("text"),
+      template: z.string().min(1).max(600),
     }),
   ]),
 });
@@ -65,10 +80,16 @@ source(数据从哪来):
 - { kind: "tasks", status?: [...], taskType?: "...", limit?: 1~50 }  任务列表,可按状态、类型过滤
   status 只能取这些值:queued, assigned, running, waiting-approval, done, failed, cancelled
 - { kind: "agents" }  工作台里的 Agent 名单
+- { kind: "files", root?: "...", limit?: 1~100 }  文件库,可限定在某个目录下
+- { kind: "runs", entry?: "diff" | "terminal", limit?: 1~100 }  当前任务运行产生的差异或终端输出
 
 view(怎么呈现):
 - { type: "list" }  行列表(标题 + 状态 + 元信息)
-- { type: "stats", groupBy?: "status" | "taskType" }  计数块
+- { type: "stats", groupBy?: "status" | "taskType" }  计数块,只支持 tasks
+- { type: "table" }  表格(带表头,适合文件、差异这类多字段数据)
+- { type: "text", template: "..." }  一段文字模板,支持占位符:
+  {{count}}=条数, {{latest}}=最新一条的标题, {{byStatus}}=分组计数(如"待审批 2 · 运行中 1")
+  模板最长 600 字符,例如 "## 发布检查单\n共 {{count}} 项待处理,最新:{{latest}}"
 
 规则:
 - id 必须以 gen- 开头,后接小写字母、数字或连字符;title 是面板名,中文,不超过 30 字;

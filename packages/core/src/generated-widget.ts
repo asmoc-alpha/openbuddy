@@ -13,11 +13,15 @@ export type GeneratedWidgetSource =
       taskType?: string;
       limit?: number;
     }
-  | { kind: "agents" };
+  | { kind: "agents" }
+  | { kind: "files"; root?: string; limit?: number }
+  | { kind: "runs"; entry?: "diff" | "terminal"; limit?: number };
 
 export type GeneratedWidgetView =
   | { type: "list" }
-  | { type: "stats"; groupBy?: "status" | "taskType" };
+  | { type: "stats"; groupBy?: "status" | "taskType" }
+  | { type: "table" }
+  | { type: "text"; template: string };
 
 export interface GeneratedWidgetSpec {
   /** Reserved prefix keeps generated ids away from the built-in vocabulary. */
@@ -43,6 +47,9 @@ const TASK_STATUSES = new Set([
 const TITLE_MAX = 30;
 const DESCRIPTION_MAX = 200;
 const LIMIT_MAX = 50;
+const FILES_LIMIT_MAX = 100;
+const RUNS_LIMIT_MAX = 100;
+const TEMPLATE_MAX = 600;
 
 export interface ParsedGeneratedWidget {
   ok: true;
@@ -66,6 +73,17 @@ function stringArrayOf(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   if (!value.every((item) => typeof item === "string")) return undefined;
   return value as string[];
+}
+
+function boundedLimit(
+  value: unknown,
+  max: number,
+): number | undefined | "invalid" {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > max) {
+    return "invalid";
+  }
+  return value;
 }
 
 /** Tolerant parse: everything wrong is reported, nothing is guessed. */
@@ -95,7 +113,7 @@ export function parseGeneratedWidget(
   const sourceInput = input.source;
   let source: GeneratedWidgetSource | null = null;
   if (!isRecord(sourceInput)) {
-    issues.push("source 必填:tasks 或 agents");
+    issues.push("source 必填:tasks / agents / files / runs");
   } else if (sourceInput.kind === "tasks") {
     const status = stringArrayOf(sourceInput.status);
     if (status) {
@@ -104,8 +122,8 @@ export function parseGeneratedWidget(
         issues.push(`source.status 含未知状态:${unknown.join(", ")}`);
       }
     }
-    const limit = sourceInput.limit;
-    if (limit !== undefined && (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > LIMIT_MAX)) {
+    const limit = boundedLimit(sourceInput.limit, LIMIT_MAX);
+    if (limit === "invalid") {
       issues.push(`source.limit 必须是 1 到 ${LIMIT_MAX} 的整数`);
     }
     source = {
@@ -118,16 +136,46 @@ export function parseGeneratedWidget(
     };
   } else if (sourceInput.kind === "agents") {
     source = { kind: "agents" };
+  } else if (sourceInput.kind === "files") {
+    const root = stringOf(sourceInput.root);
+    if (root && root.length > 80) {
+      issues.push("source.root 最长 80 个字符");
+    }
+    const limit = boundedLimit(sourceInput.limit, FILES_LIMIT_MAX);
+    if (limit === "invalid") {
+      issues.push(`source.limit 必须是 1 到 ${FILES_LIMIT_MAX} 的整数`);
+    }
+    source = {
+      kind: "files",
+      ...(root ? { root } : {}),
+      ...(typeof limit === "number" ? { limit } : {}),
+    };
+  } else if (sourceInput.kind === "runs") {
+    const entry = stringOf(sourceInput.entry);
+    if (entry && entry !== "diff" && entry !== "terminal") {
+      issues.push("source.entry 只能是 diff 或 terminal");
+    }
+    const limit = boundedLimit(sourceInput.limit, RUNS_LIMIT_MAX);
+    if (limit === "invalid") {
+      issues.push(`source.limit 必须是 1 到 ${RUNS_LIMIT_MAX} 的整数`);
+    }
+    source = {
+      kind: "runs",
+      ...(entry ? { entry: entry as "diff" | "terminal" } : {}),
+      ...(typeof limit === "number" ? { limit } : {}),
+    };
   } else {
-    issues.push("source.kind 只能是 tasks 或 agents");
+    issues.push("source.kind 只能是 tasks / agents / files / runs");
   }
 
   const viewInput = input.view;
   let view: GeneratedWidgetView | null = null;
   if (!isRecord(viewInput)) {
-    issues.push("view 必填:list 或 stats");
+    issues.push("view 必填:list / stats / table / text");
   } else if (viewInput.type === "list") {
     view = { type: "list" };
+  } else if (viewInput.type === "table") {
+    view = { type: "table" };
   } else if (viewInput.type === "stats") {
     const groupBy = stringOf(viewInput.groupBy);
     if (groupBy === "status" || groupBy === "taskType") {
@@ -137,8 +185,26 @@ export function parseGeneratedWidget(
     } else {
       issues.push("view.groupBy 只能是 status 或 taskType");
     }
+  } else if (viewInput.type === "text") {
+    const template = stringOf(viewInput.template)?.trim();
+    if (!template) {
+      issues.push("view.template 必填(text 视图)");
+    } else if (template.length > TEMPLATE_MAX) {
+      issues.push(`view.template 最长 ${TEMPLATE_MAX} 个字符`);
+    } else {
+      view = { type: "text", template };
+    }
   } else {
-    issues.push("view.type 只能是 list 或 stats");
+    issues.push("view.type 只能是 list / stats / table / text");
+  }
+
+  // Counts only make sense over tasks; other sources fall back to a list.
+  if (
+    view?.type === "stats" &&
+    source?.kind !== "tasks" &&
+    source !== null
+  ) {
+    issues.push("view.stats 只支持 tasks 数据源");
   }
 
   if (issues.length > 0 || !source || !view || !title || !id) {
@@ -158,6 +224,14 @@ export function parseGeneratedWidget(
 
 /** The manifest a generated spec contributes to the vocabulary. */
 export function generatedWidgetManifest(spec: GeneratedWidgetSpec): WidgetManifest {
+  const dataSources =
+    spec.source.kind === "tasks"
+      ? ["task.list"]
+      : spec.source.kind === "agents"
+        ? ["agent.list"]
+        : spec.source.kind === "files"
+          ? ["fs.list"]
+          : ["task.run"];
   return {
     name: spec.id,
     displayName: spec.title,
@@ -173,7 +247,7 @@ export function generatedWidgetManifest(spec: GeneratedWidgetSpec): WidgetManife
     },
     events: ["select"],
     dataDeps: [],
-    dataSources: spec.source.kind === "tasks" ? ["task.list"] : ["agent.list"],
+    dataSources,
     implemented: true,
     generated: true,
   };
