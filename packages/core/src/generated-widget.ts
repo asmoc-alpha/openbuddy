@@ -236,8 +236,15 @@ export function generatedWidgetManifest(spec: GeneratedWidgetSpec): WidgetManife
     name: spec.id,
     displayName: spec.title,
     version: "1.0.0",
+    protocolVersion: "1.0",
+    kind: "viewer",
+    role: "content",
     category: "content",
     description: spec.description || "由 Agent 生成的面板。",
+    whenToUse: [spec.description || "由 Agent 按这句话生成的面板"],
+    keywords: [spec.source.kind, "generated", spec.id.replace(/^gen-/, "")],
+    placement: { regions: ["app.main", "app.sidebar"], role: "content" },
+    presence: { mode: "persistent" },
     propsSchema: {
       type: "object",
       properties: {

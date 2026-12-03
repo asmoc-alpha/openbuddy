@@ -8,6 +8,11 @@ import type { WidgetManifest } from "@openbuddy/core";
 export const vocabularyStubs: readonly WidgetManifest[] = [
   {
     name: "code-editor",
+    protocolVersion: "1.0",
+    kind: "editor",
+    whenToUse: ["需要直接查看与编辑代码文件的工作台"],
+    keywords: ["code", "editor", "ide", "write"],
+    examples: [{ title: "代码编辑器", props: { formatOnSave: true } }],
     version: "0.1.0",
     displayName: "代码编辑器",
     category: "content",
@@ -25,6 +30,11 @@ export const vocabularyStubs: readonly WidgetManifest[] = [
   },
   {
     name: "video-preview",
+    protocolVersion: "1.0",
+    kind: "viewer",
+    whenToUse: ["视频工作台需要预览素材与成片时"],
+    keywords: ["video", "preview", "player", "media"],
+    examples: [{ title: "视频预览", props: { deck: "player" } }],
     version: "0.1.0",
     displayName: "视频预览",
     category: "content",
@@ -42,6 +52,11 @@ export const vocabularyStubs: readonly WidgetManifest[] = [
   },
   {
     name: "timeline",
+    protocolVersion: "1.0",
+    kind: "viewer",
+    whenToUse: ["视频剪辑需要编排片段顺序与轨道时"],
+    keywords: ["timeline", "edit", "video", "track"],
+    examples: [{ title: "剪辑时间轴", props: {} }],
     version: "0.1.0",
     displayName: "时间轴",
     category: "content",

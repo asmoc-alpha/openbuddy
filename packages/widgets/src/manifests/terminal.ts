@@ -8,6 +8,16 @@ export const terminalManifest: WidgetManifest = {
   name: "terminal",
   version: "0.2.0",
   displayName: "终端",
+  protocolVersion: "1.0",
+  kind: "viewer",
+  role: "content",
+  whenToUse: [
+    "要看 Agent 跑了哪些命令、输出是什么时",
+    "复现或核对一次运行的过程记录时",
+  ],
+  keywords: ["terminal", "console", "output", "log", "command"],
+  examples: [{ title: "终端回放", props: {} }],
+
   category: "content",
   description: "当前任务运行时的终端输出,只读回放,跟着最新的任务走。",
   propsSchema: {
