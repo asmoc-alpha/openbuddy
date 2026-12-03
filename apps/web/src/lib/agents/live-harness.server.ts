@@ -20,6 +20,7 @@ import type {
 } from "@openbuddy/core";
 
 import { dataRoot } from "../templates.server";
+import { appendMemoryNote } from "../buddy/memory.server";
 import {
   CLAUDE_CODE_NOT_INSTALLED,
   claudeCodeStatus,
@@ -506,6 +507,23 @@ async function runPhase(
       task.artifacts.push(artifact);
       push(task, { type: "artifact", artifact });
     }
+    // 长期记忆:任务完成这件事本身跨会话可见,摘要取改动的文件清单。
+    const changedFiles = task.entries
+      .filter((entry) => entry.type === "diff")
+      .map((entry) => (entry as { path?: string }).path ?? "")
+      .filter(Boolean)
+      .slice(0, 6);
+    appendMemoryNote(
+      dataRoot(),
+      {
+        kind: "episode",
+        text: changedFiles.length > 0
+          ? `任务「${task.record.title}」在 ${task.workingDirectory} 完成,改动:${changedFiles.join("、")}`
+          : `任务「${task.record.title}」在 ${task.workingDirectory} 完成`,
+        tags: ["task", "done"],
+      },
+      { workspaceId: workspaceId, origin: "task" },
+    );
     push(task, { type: "status", state: "done" });
   }
   saveNow(workspaceId, workspace);
