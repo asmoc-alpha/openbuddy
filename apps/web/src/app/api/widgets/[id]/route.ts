@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { jsonError } from "@/lib/api-errors";
 import { dataRoot } from "@/lib/templates.server";
-import { deleteGeneratedWidget } from "@/lib/widgets/generated.server";
+import { getRuntime } from "@/lib/runtime.server";
 import { GENERATED_WIDGET_ID } from "@openbuddy/core";
 
 export const runtime = "nodejs";
@@ -18,7 +18,7 @@ export async function DELETE(
   if (!GENERATED_WIDGET_ID.test(id)) {
     return jsonError("invalid-request", "id 不合法");
   }
-  if (!deleteGeneratedWidget(dataRoot(), id)) {
+  if (!getRuntime().generatedWidgets.delete(id)) {
     return jsonError("not-found", "没有这个组件");
   }
   return NextResponse.json({ id }, { headers: NO_STORE });

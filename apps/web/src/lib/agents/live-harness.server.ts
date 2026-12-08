@@ -20,7 +20,7 @@ import type {
 } from "@openbuddy/core";
 
 import { dataRoot } from "../templates.server";
-import { appendMemoryNote } from "../buddy/memory.server";
+import { getRuntime } from "../runtime.server";
 import {
   CLAUDE_CODE_NOT_INSTALLED,
   claudeCodeStatus,
@@ -80,7 +80,7 @@ interface StoredWorkspace {
   tasks: LiveTask[];
 }
 
-interface LiveWorkspace {
+export interface LiveWorkspace {
   tasks: Map<string, LiveTask>;
   running: Set<string>;
   controllers: Map<string, AbortController>;
@@ -123,11 +123,7 @@ const STATUS_ORDER: Record<TaskStatus, number> = {
 // Storage: one file per workbench under <dataRoot>/tasks/
 // ---------------------------------------------------------------------------
 
-interface Globals {
-  liveWorkspaces?: Map<string, LiveWorkspace>;
-}
-
-const holder = globalThis as unknown as Globals;
+// 运行时状态由容器持有(runtime.server 的 HarnessService.liveWorkspaces)。
 
 function tasksDirectory(): string {
   return path.join(dataRoot(), "tasks");
@@ -142,13 +138,13 @@ function tasksFile(workspaceId: string): string {
  * file is handed back to be moved aside with the rest of the workbench.
  */
 export function releaseLiveTasks(workspaceId: string): string | null {
-  (holder.liveWorkspaces ??= new Map()).delete(workspaceId);
+  getRuntime().harness.liveWorkspaces.delete(workspaceId);
   const file = tasksFile(workspaceId);
   return existsSync(file) ? file : null;
 }
 
 function load(workspaceId: string): LiveWorkspace {
-  const all = (holder.liveWorkspaces ??= new Map());
+  const all = getRuntime().harness.liveWorkspaces;
   const existing = all.get(workspaceId);
   if (existing) return existing;
 
@@ -507,23 +503,19 @@ async function runPhase(
       task.artifacts.push(artifact);
       push(task, { type: "artifact", artifact });
     }
-    // 长期记忆:任务完成这件事本身跨会话可见,摘要取改动的文件清单。
+    // 长期记忆:任务完成以容器事件广播,记忆服务自己监听并落笔——
+    // 执行层与记忆层互不引用。
     const changedFiles = task.entries
       .filter((entry) => entry.type === "diff")
       .map((entry) => (entry as { path?: string }).path ?? "")
       .filter(Boolean)
       .slice(0, 6);
-    appendMemoryNote(
-      dataRoot(),
-      {
-        kind: "episode",
-        text: changedFiles.length > 0
-          ? `任务「${task.record.title}」在 ${task.workingDirectory} 完成,改动:${changedFiles.join("、")}`
-          : `任务「${task.record.title}」在 ${task.workingDirectory} 完成`,
-        tags: ["task", "done"],
-      },
-      { workspaceId: workspaceId, origin: "task" },
-    );
+    getRuntime().emit("harness.task.completed", {
+      workspaceId,
+      title: task.record.title,
+      workingDirectory: task.workingDirectory,
+      changedFiles,
+    });
     push(task, { type: "status", state: "done" });
   }
   saveNow(workspaceId, workspace);

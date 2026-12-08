@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { ResolvedAiSettings } from "@openbuddy/core";
 
 import { getAiSettings } from "./config.server";
+import { getRuntime } from "../runtime.server";
 import { AiError } from "./errors.server";
 
 export const AI_MAX_TOKENS = 16_000;
@@ -15,7 +16,7 @@ interface CachedClient {
   client: Anthropic;
 }
 
-let cached: CachedClient | null = null;
+
 
 /** 按一份解析好的配置构造 client(自检与正式调用共用)。 */
 export function createAnthropicClient(
@@ -57,14 +58,15 @@ export function getAnthropicClient(): Anthropic {
     settings.authToken,
     settings.baseUrl,
   ]);
-  if (cached?.fingerprint === fingerprint) return cached.client;
+  const cached = getRuntime().ai.getClient(fingerprint);
+  if (cached) return cached;
 
   const client = createAnthropicClient(settings, AI_TIMEOUT_MS);
-  cached = { fingerprint, client };
+  getRuntime().ai.takeClient(client, fingerprint);
   return client;
 }
 
 /** 设置变更后丢弃缓存的 client。 */
 export function invalidateAiClient(): void {
-  cached = null;
+  getRuntime().ai.invalidate();
 }

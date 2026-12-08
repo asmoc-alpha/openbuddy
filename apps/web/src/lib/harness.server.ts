@@ -22,6 +22,7 @@ import {
   type LiveTaskInput,
 } from "./agents/live-harness.server";
 import { resolveWorkingDirectory } from "./agents/settings.server";
+import { getRuntime } from "./runtime.server";
 
 export type { HarnessError, HarnessResult };
 
@@ -41,7 +42,7 @@ interface StoredTask extends TaskRecord {
   approvalRequest?: ApprovalRequest;
 }
 
-interface WorkspaceHarness {
+export interface WorkspaceHarness {
   workspaceId: string;
   tasks: Map<string, StoredTask>;
   simulations: Map<string, Simulation>;
@@ -61,18 +62,9 @@ function flavorFor(workspaceId: string): HarnessFlavor {
   return /(^|[-_/])(office|daily)/i.test(workspaceId) ? "office" : "coding";
 }
 
-interface HarnessGlobals {
-  workspaces?: Map<string, WorkspaceHarness>;
-}
-
-const holder = globalThis as unknown as {
-  __openbuddyHarness?: HarnessGlobals;
-};
-
 function harnesses(): Map<string, WorkspaceHarness> {
-  const globals = (holder.__openbuddyHarness ??= {});
-  globals.workspaces ??= new Map();
-  return globals.workspaces;
+  // 状态由容器持有(runtime.server 的 HarnessService),不再挂 globalThis。
+  return getRuntime().harness.demoWorkspaces;
 }
 
 const HARNESS_AGENTS: HarnessAgent[] = [

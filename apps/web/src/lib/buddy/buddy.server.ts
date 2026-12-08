@@ -10,10 +10,7 @@ import {
   getTaskRun,
 } from "@/lib/harness.server";
 import { generateWidgetSpec } from "@/lib/widgets/generate.server";
-import {
-  installGeneratedWidget,
-  listGeneratedWidgets,
-} from "@/lib/widgets/generated.server";
+import { getRuntime } from "@/lib/runtime.server";
 import { getWorkspaceLibrary } from "@/lib/instances.server";
 import { getWorkspaceService, markWorkspaceHome } from "@/lib/workspace-service.server";
 import { dataRoot } from "@/lib/templates.server";
@@ -45,7 +42,7 @@ const HISTORY_MAX = 30;
 const BUDDY_MAX_TOKENS = 16_000;
 
 // 一次只跑一个对话轮;与 AI 全局单槽相互独立——工具内部的生成各自占那个槽。
-let conversationBusy = false;
+
 
 interface ExecutedAction {
   tool: string;
@@ -111,7 +108,7 @@ function listOfWorkbenches(): string {
 
 function platformSummary(): string {
   const library = getWorkspaceLibrary();
-  const widgets = listGeneratedWidgets(dataRoot());
+  const widgets = getRuntime().generatedWidgets.list();
   const home = library.instances.find((instance) => instance.home);
   return [
     `本机工作台 ${library.instances.length} 个${home ? `,首页是「${home.title}」(${home.id})` : "(还没有设首页)"}`,
@@ -308,10 +305,10 @@ export interface BuddyChatResult {
 }
 
 export async function buddyChat(message: string): Promise<BuddyChatResult> {
-  if (conversationBusy) {
+  if (getRuntime().buddy.busy) {
     throw new Error("上一轮对话还在进行中,稍等一下");
   }
-  conversationBusy = true;
+  getRuntime().buddy.busy = true;
   try {
     const root = dataRoot();
     if (!isAiConfigured()) {
@@ -415,7 +412,7 @@ export async function buddyChat(message: string): Promise<BuddyChatResult> {
             executed.push({ tool: "widget_generate_install", ok: false, summary: spec.error });
             continue;
           }
-          const installed = installGeneratedWidget(dataRoot(), spec.spec);
+          const installed = getRuntime().generatedWidgets.install(spec.spec);
           if (!installed.ok) {
             observations.push(`widget_generate_install 失败:${installed.issues.join("; ")}`);
             executed.push({
@@ -479,6 +476,6 @@ export async function buddyChat(message: string): Promise<BuddyChatResult> {
       rounds: roundsUsed,
     };
   } finally {
-    conversationBusy = false;
+    getRuntime().buddy.busy = false;
   }
 }

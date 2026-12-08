@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { WorkspaceHost } from "@/components/workspace-host";
 import { getWorkspaceLibrary } from "@/lib/instances.server";
 import { dataRoot } from "@/lib/templates.server";
-import { listGeneratedWidgets } from "@/lib/widgets/generated.server";
+import { getRuntime } from "@/lib/runtime.server";
 import { getWorkspaceService } from "@/lib/workspace-service.server";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export default async function InstanceWorkspacePage({
       root={snapshot.resolved.root}
       regions={snapshot.resolved.regions}
       library={getWorkspaceLibrary()}
-      generatedSpecs={listGeneratedWidgets(dataRoot())}
+      generatedSpecs={getRuntime().generatedWidgets.list()}
     />
   );
 }

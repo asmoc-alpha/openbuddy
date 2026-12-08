@@ -351,6 +351,38 @@ DELETE /api/buddy/memory/[id]
 
 暂不做:后台主动守护(定时自己找活干)——它目前只在对话时行动。
 
+### 架构:基于 cordis 的服务容器
+
+服务端架构在 cordis(@cordisjs/core,Context/Service/Plugin 容器)上。
+此前所有状态都以模块级单例与 globalThis 挂载散落(工作台服务缓存、真实
+任务运行时、AI 客户端缓存、校验上下文戳缓存、提案缓存),生命周期靠手写
+戳与懒初始化管理;现在由容器统一持有:
+
+```
+根 Context(runtime.server.ts,进程级单例,防 dev HMR 重建)
+├── core 插件集(@openbuddy/core/runtime,领域层)
+│     paths    路径绑定(dataRoot/repoRoot,OPENBUDDY_DATA_DIR 可覆盖)
+│     schema   工作区 JSON Schema
+│     validation  合并词汇表的校验上下文(内置 + Agent 安装的面板,按文件戳重建)
+│     generatedWidgets  Agent 安装的面板规格存储
+│     templates  示例/模板清单
+│     instances  实例元数据与首页标记
+│     workspaces WorkspaceService 中枢(修订存储、提案缓存)
+└── app 插件集(apps/web/src/lib/runtime.server.ts,应用层)
+      ai        Anthropic 客户端缓存 + 并发槽
+      harness   演示与真实任务的运行时状态(Claude Code 探活缓存;
+                stop 时中止运行中的任务并清理计时器)
+      memory    长期记忆;监听容器事件 harness.task.completed
+      buddy     超级 Agent 执行循环
+```
+
+约定:服务用 `static [Service.provide]` 声明名字、`static inject` 声明依赖
+(经 `this.ctx.<name>` 访问);`immediate` 只给无依赖的服务。事件解耦:
+任务完成由执行层 `ctx.emit("harness.task.completed")` 广播,记忆层自己
+监听落笔——执行与记忆互不引用。服务器启动经 instrumentation.ts 预热容器。
+packages/core 的纯逻辑(types/validation/layout/compose/diff/解析器)保持
+为无状态叶子函数;浏览器入口 client.ts 不引入 cordis。
+
 ### 代码结构
 
 ```
@@ -360,6 +392,8 @@ apps/web/              # Next.js App Router:首页(我的工作台)、画廊、/
   src/lib/agents/       #   本机 Claude Code 连接器(非交互模式、逐行输出)、真实任务存储与审批、允许目录的读写
   src/lib/widgets/      #   Agent 生成面板的存储(<dataRoot>/widgets/)与规格生成(模型 + 校验 + 修复循环)
   src/lib/buddy/        #   超级 Agent:长期记忆的存储与执行循环(JSON 行动协议 → 服务端函数)
+  src/lib/runtime.server.ts  # 应用容器:根 Context + 应用插件集(ai/harness/memory/buddy)
+  instrumentation.ts         # 服务器启动时预热容器
 packages/core/         # @openbuddy/core —— 零 React
   src/validation/      #   四层校验链(schema → grants → widget props → 引用)
   src/layout/          #   workspace.json → ResolvedNode 渲染树(含降级占位);手工排布:移动面板、调整分栏

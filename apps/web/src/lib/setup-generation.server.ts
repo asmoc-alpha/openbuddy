@@ -23,7 +23,7 @@ import { widgetManifests } from "@openbuddy/core/vocabulary";
 import { ClaudePlanModel } from "./ai/plan-model.server";
 import { releaseAiSlot, tryAcquireAiSlot } from "./ai/guard.server";
 import { HARNESS_AGENT_IDS } from "./harness.server";
-import { generatedWidgetManifests } from "./widgets/generated.server";
+import { getRuntime } from "./runtime.server";
 import { dataRoot, getValidationContext } from "./templates.server";
 import { getWorkspaceService } from "./workspace-service.server";
 
@@ -175,7 +175,7 @@ export function setupCatalog() {
       ...widgetManifests,
       // Agent-installed widgets are part of the vocabulary the generator and
       // the picker can assemble with.
-      ...generatedWidgetManifests(dataRoot()),
+      ...getRuntime().generatedWidgets.manifests(),
     ]
       .sort(
         (left, right) =>
@@ -326,7 +326,7 @@ export function composeSetupWorkspace(body: unknown): ComposeSetupResponse {
     (operation.type === "add" || operation.type === "replace") &&
     !operation.title
   ) {
-    const manifest = [...widgetManifests, ...generatedWidgetManifests(dataRoot())].find(
+    const manifest = [...widgetManifests, ...getRuntime().generatedWidgets.manifests()].find(
       (candidate) => candidate.name === operation.plugin,
     );
     if (manifest?.displayName) operation.title = manifest.displayName;
