@@ -16,7 +16,7 @@ import {
   type GeneratedWidgetSpec,
 } from "@openbuddy/core";
 
-import { widgetManifests } from "@openbuddy/widgets/manifests";
+import { widgetManifests } from "@openbuddy/core/vocabulary";
 
 /**
  * Agent-installed widgets, one spec per file under `<dataRoot>/widgets/`.

@@ -13,7 +13,7 @@ import {
   loadWorkspaceSchema,
   loadWorkspaceTemplates,
 } from "@openbuddy/core/node";
-import { widgetManifests } from "@openbuddy/widgets/manifests";
+import { widgetManifests } from "@openbuddy/core/vocabulary";
 
 import {
   generatedWidgetsStamp,

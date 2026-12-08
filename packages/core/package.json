@@ -7,7 +7,9 @@
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
     "./node": "./src/node/index.ts",
-    "./setup": "./src/setup/index.ts"
+    "./setup": "./src/setup/index.ts",
+    "./vocabulary": "./src/vocabulary/index.ts",
+    "./runtime": "./src/runtime/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

@@ -5,7 +5,7 @@ import {
   parseGeneratedWidget,
   type GeneratedWidgetSpec,
 } from "@openbuddy/core";
-import { widgetManifests as builtInManifests } from "@openbuddy/widgets/manifests";
+import { widgetManifests as builtInManifests } from "@openbuddy/core/vocabulary";
 
 import {
   AI_MAX_TOKENS,

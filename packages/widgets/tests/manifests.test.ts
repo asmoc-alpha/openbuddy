@@ -12,7 +12,7 @@ import {
   loadWorkspaceSchema,
 } from "@openbuddy/core/node";
 
-import { widgetManifests, widgetRegistry } from "../src/manifests";
+import { widgetManifests, widgetRegistry } from "@openbuddy/core/vocabulary";
 
 describe("widget manifests", () => {
   it("has unique names", () => {

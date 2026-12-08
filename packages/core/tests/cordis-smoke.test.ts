@@ -3,21 +3,11 @@ import { describe, expect, it } from "vitest";
 import { Context, Service } from "@cordisjs/core";
 
 // cordis 3.x 在本仓库环境下的行为冒烟:immediate 服务、依赖注入、
-// ready 事件与 stop 生命周期,都要按预期工作,后续迁移才可靠。
-
-interface TestServices {
-  base: BaseService;
-  dependent: DependentService;
-  late: LateService;
-}
-
-declare module "@cordisjs/core" {
-  interface Services extends TestServices {}
-}
+// ready/stop 生命周期与 Context 类型扩充,都要按预期工作,迁移才可靠。
 
 class BaseService extends Service {
-  static provide = "base";
-  static immediate = true;
+  static [Service.provide] = "base";
+  static [Service.immediate] = true;
 
   constructor(ctx: Context) {
     super(ctx, "base", true);
@@ -29,16 +19,15 @@ class BaseService extends Service {
 }
 
 class DependentService extends Service {
-  static provide = "dependent";
+  static [Service.provide] = "dependent";
   static inject = ["base"];
-
   started = false;
 
   constructor(ctx: Context) {
     super(ctx, "dependent", true);
   }
 
-  protected async start(): Promise<void> {
+  protected override async start(): Promise<void> {
     this.started = true;
   }
 
@@ -48,7 +37,7 @@ class DependentService extends Service {
 }
 
 class LateService extends Service {
-  static provide = "late";
+  static [Service.provide] = "late";
 
   constructor(ctx: Context) {
     super(ctx, "late");
@@ -56,6 +45,14 @@ class LateService extends Service {
 
   value(): number {
     return 42;
+  }
+}
+
+declare module "@cordisjs/core" {
+  interface Context {
+    base: BaseService;
+    dependent: DependentService;
+    late: LateService;
   }
 }
 
@@ -82,7 +79,7 @@ describe("cordis smoke", () => {
     await ctx.stop();
   });
 
-  it("keeps non-immediate services awaitable", async () => {
+  it("keeps non-immediate services awaitable after start", async () => {
     const ctx = new Context();
     ctx.plugin(BaseService);
     ctx.plugin(LateService);

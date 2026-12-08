@@ -18,7 +18,7 @@ import {
   type PlanUsage,
   type WorkspacePlan,
 } from "@openbuddy/core/setup";
-import { widgetManifests } from "@openbuddy/widgets/manifests";
+import { widgetManifests } from "@openbuddy/core/vocabulary";
 
 import { ClaudePlanModel } from "./ai/plan-model.server";
 import { releaseAiSlot, tryAcquireAiSlot } from "./ai/guard.server";

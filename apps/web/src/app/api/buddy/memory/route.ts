@@ -6,8 +6,6 @@ import { appendMemoryNote, listMemoryNotes } from "@/lib/buddy/memory.server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const NO_STORE = { "Cache-Control": "no-store" } as const;
-
 export async function GET() {
   return jsonOk({ notes: listMemoryNotes(dataRoot()) });
 }

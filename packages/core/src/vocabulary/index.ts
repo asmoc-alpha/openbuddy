@@ -1,4 +1,4 @@
-import { createWidgetRegistry, type WidgetManifest } from "@openbuddy/core";
+import { createWidgetRegistry, type WidgetManifest } from "../types/registry";
 
 import { agentRosterManifest } from "./agent-roster";
 import { chatThreadManifest } from "./chat-thread";

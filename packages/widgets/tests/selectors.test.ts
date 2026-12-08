@@ -33,7 +33,7 @@ import {
   selectTodayInboxData,
 } from "../src/data/selectors";
 import type { WorkspaceRuntime } from "../src/data/runtime";
-import { widgetRegistry } from "../src/manifests";
+import { widgetRegistry } from "@openbuddy/core/vocabulary";
 
 const repoRoot = findRepoRoot();
 const schema = loadWorkspaceSchema(repoRoot);

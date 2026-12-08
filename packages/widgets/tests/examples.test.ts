@@ -7,7 +7,7 @@ import {
   loadWorkspaceSchema,
 } from "@openbuddy/core/node";
 
-import { widgetRegistry } from "../src/manifests";
+import { widgetRegistry } from "@openbuddy/core/vocabulary";
 
 const repoRoot = findRepoRoot();
 const schema = loadWorkspaceSchema(repoRoot);
