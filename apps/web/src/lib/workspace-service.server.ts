@@ -352,6 +352,11 @@ export class WorkspaceService {
     const revision = this.store.getRevision();
     if (this.meta.headRevision === revision) return;
     this.meta = { ...this.meta, headRevision: revision };
+    // The home mark can flip while this service sits cached in memory
+    // (setInstanceHome writes the file directly); never write a stale copy
+    // of it back over what is on disk.
+    const onDisk = readInstanceMeta(this.directory);
+    if (onDisk) this.meta.home = onDisk.home;
     writeInstanceMeta(this.directory, this.meta);
   }
 }
