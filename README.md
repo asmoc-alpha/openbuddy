@@ -58,6 +58,7 @@ openbuddy/
 - **接入本机的 Claude Code**:在设置里开放几个目录,给工作台挑一个工作目录,之后就可以把任务交给本机已登录的 Claude Code。它先只读调查、给出方案,人批准后才动手;见[接入本机的 Claude Code](#接入本机的-claude-code)。
 
 - **组件:默认实现 + Agent 动态生成**:词汇表里 `diff-view` / `terminal` / `file-tree` 有了默认实现(读运行记录的真实差异与终端输出);没有的面板可以在配置画布的「添加面板 → AI 生成面板」里一句话让模型生成——生成的是**组件规格(数据)**,不是代码,人看过预览才安装,安装即进入词汇表,所有工作台可用。详见[Agent 生成的面板](#agent-生成的面板)。
+- **OpenBuddy 超级 Agent**:平台级常驻 Agent,有**长期记忆**(跨会话持久,人可查可删),能配置工作台、生成面板、把任务派给 Claude Code——在 `/buddy` 控制台对话,每一步动作留痕。详见[OpenBuddy 超级 Agent](#openbuddy-超级-agent)。
 
 设计见 [docs/13-ai-workspace-generation.md](docs/13-ai-workspace-generation.md) 与 [docs/07-personalization.md](docs/07-personalization.md),路线见 [docs/06-roadmap.md](docs/06-roadmap.md)。
 
@@ -329,6 +330,27 @@ POST   /api/widgets            {spec}            → 安装(重新校验)
 DELETE /api/widgets/[id]
 ```
 
+### OpenBuddy 超级 Agent
+
+工作台右上角「…」→「OpenBuddy 控制台」(或直接开 [/buddy](http://localhost:3000/buddy)):在这里对 OpenBuddy 说一句话,它带着长期记忆干活,每一步都留痕。
+
+**它是什么**:一个平台级 Agent,不属于某个工作台——配置工作台(compose 编辑布局、生成新工作台、设首页)、生成并安装面板、创建任务并派给本机 Claude Code、记住你的偏好与决定。所有动作映射到平台现有的服务端函数,确定性执行。
+
+**长期记忆**:存 `.openbuddy/buddy/memory.json`(种类:事实 / 决定 / 经过 / 偏好;上限 200 条)。跨会话持久,服务重启不丢;控制台右侧可查看与删除;真实任务完成时自动留下经过。它写入走同一套校验,同种类同文本 7 天内去重。
+
+**边界**(工具层就没有,不是口头约定):不改「允许开放的目录」、不删除工作台、不代替人审批任务——这三件事永远是人的决定。
+
+**工作方式**:模型提议(JSON 行动协议),平台确定性执行,结果喂回下一轮,最多四轮;模型输出跑偏会把问题喂回去重试。每个行动都在控制台里留痕,历史对话滚动保留最近 30 条。
+
+```
+POST   /api/buddy/chat          {message}      → {say, actions, rounds}
+GET    /api/buddy/memory        → 长期记忆
+POST   /api/buddy/memory        {kind, text, tags?}
+DELETE /api/buddy/memory/[id]
+```
+
+暂不做:后台主动守护(定时自己找活干)——它目前只在对话时行动。
+
 ### 代码结构
 
 ```
@@ -337,6 +359,7 @@ apps/web/              # Next.js App Router:首页(我的工作台)、画廊、/
   src/lib/harness.server.ts   # 任务入口:没有工作目录的工作台走演示数据,有的交给下面的 Claude Code
   src/lib/agents/       #   本机 Claude Code 连接器(非交互模式、逐行输出)、真实任务存储与审批、允许目录的读写
   src/lib/widgets/      #   Agent 生成面板的存储(<dataRoot>/widgets/)与规格生成(模型 + 校验 + 修复循环)
+  src/lib/buddy/        #   超级 Agent:长期记忆的存储与执行循环(JSON 行动协议 → 服务端函数)
 packages/core/         # @openbuddy/core —— 零 React
   src/validation/      #   四层校验链(schema → grants → widget props → 引用)
   src/layout/          #   workspace.json → ResolvedNode 渲染树(含降级占位);手工排布:移动面板、调整分栏

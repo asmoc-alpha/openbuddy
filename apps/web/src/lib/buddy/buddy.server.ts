@@ -155,11 +155,16 @@ function executeAction(action: BuddyAction): ExecutedAction {
           operation: args.operation,
           workspaceId: id,
         });
+        // compose 是纯计算;真正落盘要经过工作台服务,写成一个修订。
+        const applied = service.applyCandidate(result.workspace, "OpenBuddy 编辑工作台");
+        if (!applied.ok) {
+          return { tool: action.tool, ok: false, summary: applied.message };
+        }
         const paths = result.changedPaths.length > 0 ? `(${result.changedPaths.join("、")})` : "";
         return {
           tool: action.tool,
           ok: true,
-          summary: `已应用改动${paths}: ${result.summary || "布局已更新"}`,
+          summary: `已保存为 rev ${applied.value.revision}${paths}: ${result.summary || "布局已更新"}`,
         };
       }
       case "workbench_generate": {
@@ -358,11 +363,12 @@ export async function buddyChat(message: string): Promise<BuddyChatResult> {
 
       const parsed = parseBuddyRound(text);
       if ("error" in parsed) {
-        finalSay =
-          executed.length > 0
-            ? `${executed.map((action) => (action.ok ? `✓ ${action.summary}` : `✗ ${action.summary}`)).join("; ")}`
-            : `我这轮没组织好回答(${parsed.error}),再试一次?`;
-        break;
+        // 输出跑偏了,把问题喂回去重试;轮数上限之内还有机会。
+        conversation.push({
+          role: "user",
+          content: `[系统] 你上一次的输出无法解析(${parsed.error})。只输出一个 JSON 对象,格式:{\"say\": \"...\", \"actions\": [...], \"remember\": [...]}`,
+        });
+        continue;
       }
 
       const step0 = parsed.round as BuddyRound;
@@ -437,7 +443,12 @@ export async function buddyChat(message: string): Promise<BuddyChatResult> {
           }
           continue;
         }
-        observations.push(`${action.tool}: ${outcome.summary}`);
+        executed.push({
+          tool: action.tool,
+          ok: outcome.ok,
+          summary: outcome.summary,
+        });
+        observations.push(`${action.tool}: ${outcome.ok ? "成功" : "失败"} — ${outcome.summary}`);
       }
 
       conversation.push({ role: "assistant", content: text });
@@ -447,6 +458,11 @@ export async function buddyChat(message: string): Promise<BuddyChatResult> {
       });
     }
 
+    if (executed.length > 0 && !finalSay) {
+      finalSay = executed
+        .map((action) => (action.ok ? `✓ ${action.summary}` : `✗ ${action.summary}`))
+        .join("; ");
+    }
     appendHistory(root, [
       { role: "user", text: message },
       {

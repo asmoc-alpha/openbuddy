@@ -6,6 +6,7 @@ import {
   MoreHorizontal,
   ScanSearch,
   Settings,
+  Sparkles,
   Star,
   Wand2,
 } from "lucide-react";
@@ -114,6 +115,12 @@ export function WorkspaceHeader({
           <DropdownMenuContent align="end" sideOffset={8} className="w-52">
             <DropdownMenuItem asChild>
               <Link href="/examples">示例画廊</Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/buddy">
+                <Sparkles />
+                OpenBuddy 控制台
+              </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link href="/settings">
