@@ -85,16 +85,6 @@ const HARNESS_AGENTS: HarnessAgent[] = [
     description: "工作台内只读评审 Agent",
   },
   {
-    id: "claude-code",
-    name: "Claude Code",
-    kind: "external",
-    connectorId: "local-claude-code",
-    connectorType: "claude-code-cli",
-    health: "ok",
-    capabilities: ["code-change", "review", "shell", "docs"],
-    description: "本机 Claude Code(模拟连接)",
-  },
-  {
     id: "codex",
     name: "Codex",
     kind: "external",
@@ -116,7 +106,12 @@ const HARNESS_AGENTS: HarnessAgent[] = [
   },
 ];
 
-export const HARNESS_AGENT_IDS = HARNESS_AGENTS.map((agent) => agent.id);
+// claude-code 不在演示名册里(真实连接只在配置工作目录后出现),
+// 但这个 id 仍然预约——生成器不得用它声明别的 Agent。
+export const HARNESS_AGENT_IDS = [
+  ...HARNESS_AGENTS.map((agent) => agent.id),
+  "claude-code",
+];
 
 function iso(at: number): string {
   return new Date(at).toISOString();
@@ -157,7 +152,7 @@ function codingSeedTasks(workspaceId: string, now: number): StoredTask[] {
       title: "修复 login lint",
       taskType: "code-change",
       status: "running",
-      assigneeAgentId: "claude-code",
+      assigneeAgentId: "codex",
       createdAt: now - 120_000,
       updatedAt: now - 2_000,
     }),
@@ -359,7 +354,7 @@ function approvalRequest(task: StoredTask, flavor: HarnessFlavor): ApprovalReque
         ? "OpenBuddy 准备改写 3 页版式并把 PDF 导出到 docs/"
         : task.assigneeAgentId === "codex"
           ? "Codex 准备写入 1 个文件并运行测试"
-          : "Claude Code 准备写入 2 个文件并运行 lint",
+          : "Agent 准备写入 2 个文件并运行 lint",
     risk: "write",
     details: { taskId: task.id },
   };
