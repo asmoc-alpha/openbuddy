@@ -6,6 +6,7 @@ import { appendMemoryNote, deleteMemoryNote, listMemoryNotes } from "./buddy/mem
 
 import type { WorkspaceHarness } from "./harness.server";
 import type { LiveWorkspace } from "./agents/live-harness.server";
+import type { ClaudeCodeStatus } from "./agents/claude-code.server";
 import type { BuddyMemoryNote } from "@openbuddy/core/client";
 
 /**
@@ -74,9 +75,13 @@ export class HarnessService extends Service {
   readonly liveWorkspaces = new Map<string, LiveWorkspace>();
 
   /** Claude Code 探活缓存(60s TTL + 并发去重)。 */
-  claudeStatusCache: unknown = null;
+  claudeStatusCache: ClaudeCodeStatus = {
+    state: "unknown",
+    version: null,
+    checkedAt: null,
+  };
   claudeStatusCheckedAt = 0;
-  claudeStatusInFlight: Promise<unknown> | null = null;
+  claudeStatusInFlight: Promise<ClaudeCodeStatus> | null = null;
 
   protected override async stop(): Promise<void> {
     // 容器停(进程退出)时:中止还在跑的真实任务、清掉仿真计时器。

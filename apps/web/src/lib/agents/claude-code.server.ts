@@ -17,6 +17,7 @@ import { createInterface } from "node:readline";
  */
 
 const COMMAND = "claude";
+import { getRuntime } from "../runtime.server";
 
 export type Phase = "read-only" | "execute";
 
@@ -53,9 +54,8 @@ export interface ClaudeCodeStatus {
 const UNKNOWN: ClaudeCodeStatus = { state: "unknown", version: null, checkedAt: null };
 const STATUS_TTL_MS = 60_000;
 
-let statusCache: ClaudeCodeStatus = UNKNOWN;
-let statusCheckedAt = 0;
-let statusInFlight: Promise<ClaudeCodeStatus> | null = null;
+// 探活缓存的状态由容器持有(runtime.server 的 HarnessService)。
+const status = () => getRuntime().harness;
 
 function run(command: string, args: string[], timeout: number): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -67,12 +67,16 @@ function run(command: string, args: string[], timeout: number): Promise<string> 
 }
 
 export async function detectClaudeCode(): Promise<ClaudeCodeStatus> {
-  if (statusInFlight) return statusInFlight;
-  if (Date.now() - statusCheckedAt < STATUS_TTL_MS && statusCache.state !== "unknown") {
-    return statusCache;
+  const harness = status();
+  if (harness.claudeStatusInFlight) return harness.claudeStatusInFlight;
+  if (
+    Date.now() - harness.claudeStatusCheckedAt < STATUS_TTL_MS &&
+    harness.claudeStatusCache.state !== "unknown"
+  ) {
+    return harness.claudeStatusCache;
   }
 
-  statusInFlight = (async () => {
+  harness.claudeStatusInFlight = (async () => {
     try {
       const version = (await run(COMMAND, ["--version"], 15_000)).trim();
       let loggedIn = false;
@@ -82,26 +86,26 @@ export async function detectClaudeCode(): Promise<ClaudeCodeStatus> {
       } catch {
         // Signed out, or a version that answers differently: either way, not usable yet.
       }
-      statusCache = {
+      harness.claudeStatusCache = {
         state: loggedIn ? "ok" : "not-logged-in",
         version: version || null,
         checkedAt: new Date().toISOString(),
       };
     } catch {
-      statusCache = {
+      harness.claudeStatusCache = {
         state: "not-installed",
         version: null,
         checkedAt: new Date().toISOString(),
       };
     }
-    statusCheckedAt = Date.now();
-    return statusCache;
+    harness.claudeStatusCheckedAt = Date.now();
+    return harness.claudeStatusCache;
   })();
 
   try {
-    return await statusInFlight;
+    return await harness.claudeStatusInFlight;
   } finally {
-    statusInFlight = null;
+    harness.claudeStatusInFlight = null;
   }
 }
 
@@ -110,10 +114,14 @@ export async function detectClaudeCode(): Promise<ClaudeCodeStatus> {
  * A workbench polls its agent list; it should not wait on a process to answer.
  */
 export function claudeCodeStatus(): ClaudeCodeStatus {
-  if (Date.now() - statusCheckedAt > STATUS_TTL_MS && !statusInFlight) {
+  const harness = status();
+  if (
+    Date.now() - harness.claudeStatusCheckedAt > STATUS_TTL_MS &&
+    !harness.claudeStatusInFlight
+  ) {
     void detectClaudeCode().catch(() => undefined);
   }
-  return statusCache;
+  return harness.claudeStatusCache;
 }
 
 export function describeClaudeCode(status: ClaudeCodeStatus): string {
