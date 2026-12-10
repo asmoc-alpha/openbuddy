@@ -18,8 +18,9 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 /** The allow-list with every directory checked, and whether the local Claude Code is usable. */
-export async function GET() {
-  await detectClaudeCode();
+export async function GET(request: Request) {
+  const force = new URL(request.url).searchParams.get("force") === "1";
+  await detectClaudeCode({ force });
   const claudeCode = claudeCodeStatus();
   return NextResponse.json(
     {

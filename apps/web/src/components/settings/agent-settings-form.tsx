@@ -83,10 +83,10 @@ export function AgentSettingsForm() {
   }, []);
 
   /** On demand, from the button: whatever is on screen stays until the answer comes. */
-  const load = async () => {
+  const load = async (force = false) => {
     setChecking(true);
     try {
-      const body = await fetchAgentSettings();
+      const body = await fetchAgentSettings({ force });
       setSettings(body.settings);
       setClaudeCode(body.claudeCode);
       setClaudeCodeNote(body.claudeCodeNote);
@@ -140,7 +140,7 @@ export function AgentSettingsForm() {
             没能读取 Agent 设置:{loadError}
             <button
               type="button"
-              onClick={() => void load()}
+              onClick={() => void load(true)}
               className="ml-2 cursor-pointer font-medium underline underline-offset-4"
             >
               重试
@@ -168,7 +168,7 @@ export function AgentSettingsForm() {
             variant="ghost"
             size="sm"
             disabled={checking || busy}
-            onClick={() => void load()}
+            onClick={() => void load(true)}
             className="gap-1.5"
           >
             <RefreshCw className={cn("size-3.5", checking && "animate-spin")} strokeWidth={1.8} />

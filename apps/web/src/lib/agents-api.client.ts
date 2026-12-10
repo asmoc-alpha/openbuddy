@@ -49,12 +49,17 @@ async function send<T>(
 }
 
 /** The allow-list as it is on disk, and whether the local Claude Code can be used. */
-export async function fetchAgentSettings(): Promise<{
+export async function fetchAgentSettings(
+  options: { force?: boolean } = {},
+): Promise<{
   settings: AgentSettingsView;
   claudeCode: ClaudeCodeStatus;
   claudeCodeNote: string;
 }> {
-  return send("/api/agents/settings", "GET");
+  return send(
+    options.force ? "/api/agents/settings?force=1" : "/api/agents/settings",
+    "GET",
+  );
 }
 
 /** Replaces the whole allow-list. The server turns down one unusable directory and changes nothing. */

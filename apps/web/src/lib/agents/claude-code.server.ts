@@ -66,10 +66,15 @@ function run(command: string, args: string[], timeout: number): Promise<string> 
   });
 }
 
-export async function detectClaudeCode(): Promise<ClaudeCodeStatus> {
+export async function detectClaudeCode(
+  options: { force?: boolean } = {},
+): Promise<ClaudeCodeStatus> {
   const harness = status();
   if (harness.claudeStatusInFlight) return harness.claudeStatusInFlight;
+  // force(设置页的「重新检测」按钮)绕过 60 秒缓存,立刻跑一次;
+  // in-flight 去重仍然生效。
   if (
+    !options.force &&
     Date.now() - harness.claudeStatusCheckedAt < STATUS_TTL_MS &&
     harness.claudeStatusCache.state !== "unknown"
   ) {
