@@ -128,7 +128,7 @@ export interface ActivateSetupResult {
   snapshot?: WorkspaceSnapshotPayload;
 }
 
-export type LayoutIntent = "layout-resize";
+export type LayoutIntent = "layout-resize" | "layout-arrange";
 
 export async function activateSetupWorkspace(input: {
   draft: Workspace;

@@ -156,6 +156,7 @@ export function WorkspaceHost({
               runtime={runtime}
               selection={selection}
               onResize={persistLayout ? layout.resize : undefined}
+              onArrange={persistLayout ? layout.arrange : undefined}
             />
           </div>
         </main>

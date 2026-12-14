@@ -10,6 +10,7 @@ import type {
   SurfaceTrigger,
   Workspace,
   WorkspaceEvent,
+  ArrangeInput,
 } from "@openbuddy/core/client";
 import {
   PanelContent,
@@ -31,6 +32,7 @@ export function WorkspaceShell({
   runtime,
   selection,
   onResize,
+  onArrange,
 }: {
   workspace: Workspace;
   root: ResolvedNode;
@@ -41,6 +43,8 @@ export function WorkspaceShell({
     path: string,
     sizes: number[],
   ) => Promise<boolean> | boolean | void;
+  /** 拖拽排布:面板落到另一块面板的边缘(上下堆叠 / 左右并排)。 */
+  onArrange?: (input: ArrangeInput) => boolean;
 }) {
   const header = regions?.header ?? [];
   const sidebar = regions?.sidebar ?? [];
@@ -150,6 +154,7 @@ export function WorkspaceShell({
             runtime={runtime}
             activePanelId={runtime.navigation.activePanelId}
             onResize={onResize}
+            onArrange={onArrange}
           />
         </main>
       </div>

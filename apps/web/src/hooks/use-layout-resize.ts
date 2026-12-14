@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { setSplitSizes, type Workspace } from "@openbuddy/core/client";
+import {
+  arrangePanels,
+  setSplitSizes,
+  type ArrangeInput,
+  type Workspace,
+} from "@openbuddy/core/client";
 
 import type { WorkspaceSession } from "@/hooks/use-workspace-session";
 import { activateSetupWorkspace } from "@/lib/setup-api.client";
@@ -68,5 +73,44 @@ export function useLayoutResize(
     [session, workspaceId],
   );
 
-  return { resize, error };
+  /**
+   * 拖拽排布(面板落到另一块面板的边缘):与分隔线同一套排队保存——
+   * 拖拽快于保存,队列保证最后一次落点生效。
+   */
+  const arrange = useCallback(
+    (input: ArrangeInput): boolean => {
+      const base = latest.current;
+      const result = arrangePanels(base.views.root, input);
+      if (!result.ok) return false;
+
+      const next: Workspace = {
+        ...base,
+        views: { ...base.views, root: result.root },
+      };
+      latest.current = next;
+      const ticket = ++pending.current;
+
+      queue.current = queue.current.then(async () => {
+        try {
+          const saved = await activateSetupWorkspace({
+            draft: next,
+            workspaceId,
+            intent: "layout-arrange",
+          });
+          setError(null);
+          if (ticket === pending.current && saved.snapshot) {
+            session.applySnapshot(saved.snapshot);
+          }
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : String(cause));
+        } finally {
+          pending.current -= 1;
+        }
+      });
+      return true;
+    },
+    [session, workspaceId],
+  );
+
+  return { resize, arrange, error };
 }

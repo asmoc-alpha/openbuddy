@@ -134,6 +134,7 @@ export function PanelFrame({
   const header = (
     <header
       data-panel-header
+      data-panel-id={panel.id}
       draggable={canDrag}
       onDragStart={
         canDrag
